@@ -175,6 +175,13 @@ When bridging `/dev/fb0` onto the KMSDRM screen via SDL2, four subtle hardware a
      "$GPTOKEYB_BIN" -1 "$TARGET_NAME" -c "$GPTK_CONF" &
      ```
 
+### Pitfall 10: `/dev/tty1` Corruption from External CLI Tools & Redundant Menu Exit
+* **CLI `/dev/tty1` Isolation:** Any CLI utility or background script that may be invoked over SSH while a `dialog` TUI is active on `/dev/tty1` must write only to caller `stdout`, never to `/dev/tty1`, or it will overwrite and corrupt the active TUI screen.
+* **No Redundant `Exit` Menu Row:** When `dialog --menu` already provides `--cancel-label "Exit"` (Button B), do not add a duplicate `"Exit"` item inside the menu list.
+* **R36H Hardware Input Keycodes:**
+  * `GO-Super Gamepad` (`/dev/input/event2`): `SELECT` reports `704` (`BTN_TRIGGER_HAPPY1`), not `314`/`353`.
+  * `odroidgo3-keys` (`/dev/input/event3`): `KEY_VOLUMEDOWN = 114`, `KEY_VOLUMEUP = 115`.
+
 ---
 
 ## 4. Action Completion & Exit Lifecycle Standard

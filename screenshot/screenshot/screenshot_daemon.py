@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Screenshot Hotkey Daemon for R36H (playOS)
-Monitors input devices (/dev/input/event*) for the SELECT + Y combination.
+Screenshot Hotkey Daemon for R36H (playOS / ArkOS)
+Monitors input devices (/dev/input/event*) for the Volume Up + Volume Down combination.
 When triggered:
-- Captures /dev/fb0 to /roms/screenshots/screenshot_YYYYMMDD_HHMMSS.png
+- Captures active DRM/KMS display via drm_snap (VBlank-synced, tear-free)
+- Saves to /roms/screenshots/screenshot_YYYYMMDD_HHMMSS.png
 - Triggers Camera Shutter flash effect (brief LCD backlight dip ~80ms)
-- Applies debounce cooldown (1.2s) to prevent duplicate captures
-- Ensures non-blocking execution so game performance is completely unaffected
+- Latches per-press (1 capture per press until at least one key is released)
+- Applies debounce cooldown (1.2s)
 """
 
 import os
-import sys
 import glob
 import time
 import struct
@@ -23,15 +23,20 @@ SAVE_DIR = "/roms/screenshots"
 COOLDOWN_SECONDS = 1.2
 EV_KEY = 1
 
-# Common Linux input event codes for SELECT and Y buttons
-# Gamepads on RK3326 typically report:
-# BTN_SELECT = 314 (0x13a), KEY_SELECT = 353
-# BTN_WEST (Y on SNES layout) = 308 (0x134), BTN_NORTH = 307 (0x133), KEY_Y = 21
-SELECT_CODES = {314, 353}
-Y_CODES = {308, 307, 21}
+# Linux input event codes for Volume Down / Volume Up (odroidgo3-keys)
+VOL_DOWN_CODES = {114}
+VOL_UP_CODES = {115}
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def log(msg):
     print(f"[screenshot_daemon] {msg}", flush=True)
+
+def find_drm_snap():
+    for path in ("/usr/local/bin/drm_snap", os.path.join(SCRIPT_DIR, "drm_snap")):
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
 
 class BacklightFlash:
     def __init__(self):
@@ -60,31 +65,25 @@ class BacklightFlash:
         except Exception as e:
             log(f"Flash error: {e}")
 
-def capture_screen(flash_ctrl):
+def capture_screen(flash_ctrl, drm_snap_bin):
+    if not drm_snap_bin:
+        log("ERROR: drm_snap binary not found.")
+        return
+
     os.makedirs(SAVE_DIR, exist_ok=True)
     timestamp = time.strftime("%Y%m%d_%H%M%S")
     output_path = os.path.join(SAVE_DIR, f"screenshot_{timestamp}.png")
 
-    cmd = [
-        "ffmpeg", "-y",
-        "-f", "fbdev",
-        "-i", "/dev/fb0",
-        "-frames:v", "1",
-        "-update", "1",
-        output_path
-    ]
-
     try:
-        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        res = subprocess.run([drm_snap_bin, output_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
         if res.returncode == 0 and os.path.exists(output_path) and os.path.getsize(output_path) > 0:
-            # Trigger camera shutter flash effect
             flash_ctrl.flash()
-
-            # Fix permissions for ark user
             subprocess.run(["chown", "ark:ark", output_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             log(f"Captured screenshot: {output_path}")
         else:
-            log(f"Failed to capture screenshot (ffmpeg exit code {res.returncode})")
+            err = (res.stderr or res.stdout or b"").decode(errors="replace").strip().splitlines()
+            err_tail = err[-1] if err else ""
+            log(f"Failed to capture screenshot (drm_snap exit code {res.returncode}): {err_tail}")
     except Exception as e:
         log(f"Capture exception: {e}")
 
@@ -107,7 +106,13 @@ def close_input_devices(fds):
     fds.clear()
 
 def main():
-    log("Starting Screenshot Hotkey Daemon (SELECT + Y)...")
+    log("Starting Screenshot Hotkey Daemon (Volume Up + Volume Down)...")
+    drm_snap_bin = find_drm_snap()
+    if drm_snap_bin:
+        log(f"Capture backend: {drm_snap_bin}")
+    else:
+        log("WARNING: drm_snap not found! Captures will fail until installed.")
+
     flash_ctrl = BacklightFlash()
     if flash_ctrl.backlight_path:
         log(f"Backlight controller detected: {flash_ctrl.backlight_path}")
@@ -117,9 +122,9 @@ def main():
     fds = open_input_devices()
     log(f"Monitoring {len(fds)} input devices.")
 
-    # State tracking
-    select_pressed = set()  # set of fds currently pressing SELECT
-    y_pressed = set()       # set of fds currently pressing Y
+    vol_up_pressed = set()
+    vol_down_pressed = set()
+    combo_latched = False
     last_capture_time = 0.0
     last_device_scan = time.time()
 
@@ -134,7 +139,6 @@ def main():
     signal.signal(signal.SIGINT, sig_handler)
 
     while running:
-        # Periodic rescan of input devices every 5 seconds
         now = time.time()
         if now - last_device_scan > 5.0:
             last_device_scan = now
@@ -144,8 +148,9 @@ def main():
                 log("Input device topology changed. Re-opening input devices...")
                 close_input_devices(fds)
                 fds = open_input_devices()
-                select_pressed.clear()
-                y_pressed.clear()
+                vol_up_pressed.clear()
+                vol_down_pressed.clear()
+                combo_latched = False
 
         if not fds:
             time.sleep(2)
@@ -157,50 +162,51 @@ def main():
         except (select.error, ValueError):
             close_input_devices(fds)
             fds = open_input_devices()
-            select_pressed.clear()
-            y_pressed.clear()
+            vol_up_pressed.clear()
+            vol_down_pressed.clear()
+            combo_latched = False
             continue
 
         for fd in rlist:
             while True:
                 try:
-                    # Linux input_event is 24 bytes on 64-bit systems:
-                    # struct input_event { struct timeval time; __u16 type; __u16 code; __s32 value; };
                     data = os.read(fd, 24)
                     if not data or len(data) < 24:
                         break
                     sec, usec, ev_type, ev_code, ev_value = struct.unpack("qqHHi", data)
 
                     if ev_type == EV_KEY:
-                        # ev_value: 0 = release, 1 = press, 2 = repeat
-                        if ev_code in SELECT_CODES:
+                        if ev_code in VOL_UP_CODES:
                             if ev_value in (1, 2):
-                                select_pressed.add(fd)
+                                vol_up_pressed.add(fd)
                             elif ev_value == 0:
-                                select_pressed.discard(fd)
+                                vol_up_pressed.discard(fd)
 
-                        if ev_code in Y_CODES:
+                        if ev_code in VOL_DOWN_CODES:
                             if ev_value in (1, 2):
-                                y_pressed.add(fd)
+                                vol_down_pressed.add(fd)
                             elif ev_value == 0:
-                                y_pressed.discard(fd)
+                                vol_down_pressed.discard(fd)
 
-                        # Check combo condition: both SELECT and Y pressed
-                        if select_pressed and y_pressed:
-                            curr_time = time.time()
-                            if curr_time - last_capture_time >= COOLDOWN_SECONDS:
-                                last_capture_time = curr_time
-                                log(f"Combo triggered! SELECT (code={ev_code}) + Y pressed. Capturing screen...")
-                                capture_screen(flash_ctrl)
+                        if vol_up_pressed and vol_down_pressed:
+                            if not combo_latched:
+                                curr_time = time.time()
+                                if curr_time - last_capture_time >= COOLDOWN_SECONDS:
+                                    combo_latched = True
+                                    last_capture_time = curr_time
+                                    log("Combo triggered! Volume Up + Volume Down pressed. Capturing screen...")
+                                    capture_screen(flash_ctrl, drm_snap_bin)
+                        else:
+                            combo_latched = False
 
                 except BlockingIOError:
                     break
-                except Exception as e:
-                    # Bad descriptor or disconnected device
+                except Exception:
                     close_input_devices(fds)
                     fds = open_input_devices()
-                    select_pressed.clear()
-                    y_pressed.clear()
+                    vol_up_pressed.clear()
+                    vol_down_pressed.clear()
+                    combo_latched = False
                     break
 
     close_input_devices(fds)

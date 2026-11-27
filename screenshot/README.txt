@@ -1,96 +1,59 @@
 ==============================================================================
-Screenshot Suite & Hotkey Daemon for R36H (playOS / ARM64)
+Screenshot Suite & Hotkey Daemon for R36H (playOS / ArkOS / ARM64)
 ==============================================================================
 
-ชุดเครื่องมือจับภาพหน้าจอ (Screen Capture) ประสิทธิภาพสูง ออกแบบเฉพาะสำหรับ
-เครื่องเล่นเกมพกพา R36H (Rockchip RK3326) บนระบบปฏิบัติการ playOS
+ชุดเครื่องมือจับภาพหน้าจอ (Screen Capture) ความเร็วสูง ออกแบบเฉพาะสำหรับ
+เครื่องเล่นเกมพกพา R36H (Rockchip RK3326) บนระบบปฏิบัติการ playOS / ArkOS
 
 คุณสมบัติเด่น (Features):
 ------------------------------------------------------------------------------
-1. คีย์ลัดระดับระบบ (Global Hotkey: SELECT + Y):
-   - ทำงานเป็น Background Daemon ผ่าน systemd service
-   - สามารถกด [SELECT + Y] เพื่อจับภาพหน้าจอได้ตลอดเวลา
-   - ใช้งานได้ทั้งในหน้าเมนู EmulationStation และขณะกำลังเล่นเกม (RetroArch,
-     PPSSPP, DraStic ฯลฯ)
-   - ไม่ต้องสลับเข้าเมนู Tools หรือออกจากเกมที่กำลังเล่น
+1. คีย์ลัดระดับระบบ (Global Hotkey: Volume Up + Volume Down):
+   - ทำงานเป็น Background Daemon ผ่าน systemd service (screenshot-daemon.service)
+   - กด [Volume Up + Volume Down] พร้อมกันเพื่อจับภาพหน้าจอได้ตลอดเวลา
+   - ถ่ายภาพเพียง 1 รูปต่อการกด 1 ครั้ง (ต้องปล่อยปุ่มอย่างน้อยหนึ่งปุ่มก่อนกดซ้ำ)
+   - ใช้งานได้ทั้งในหน้าเมนู playfe, EmulationStation, หน้าจอ TUI (/dev/tty1) และขณะเล่นเกม
 
-2. เอฟเฟกต์ชัตเตอร์กล้อง (Camera Flash Effect):
-   - มีการกะพริบแสงหน้าจอชั่วขณะ (~80ms) หลังจากเซฟภาพสำเร็จ
-   - ยืนยันการจับภาพทันทีโดยไม่กวนสายตาหรือหน่วงเฟรมเรตของเกม
+2. ตัวจับภาพ DRM/KMS ความเร็วสูง (drm_snap):
+   - รอ VBlank แล้ว memcpy เฟรมลง RAM ทันที (~9.8 ms, รวมบันทึก PNG ~58 ms)
+   - แก้ปัญหาภาพขาด (Tearing) ขณะเลื่อนเมนูหรือเล่นเกม 60 FPS
+   - รองรับทั้ง playfe, เกม และ ncurses TUI โดยไม่พึ่ง ffmpeg หรือ fbdev
 
-3. ป้องกันการกดซ้ำ (Debounce & Cooldown):
-   - มีระบบหน่วงเวลา 1.2 วินาที ป้องกันการบันทึกภาพซ้ำซ้อนหากเผลอกดแช่
+3. เอฟเฟกต์ชัตเตอร์กล้อง (Camera Flash Effect) & Cooldown:
+   - กะพริบแสงหน้าจอชั่วขณะ (~80 ms) หลังเซฟภาพสำเร็จ
+   - มี Cooldown 1.2 วินาที ป้องกันการกดลั่นซ้ำ
+   - บันทึกไฟล์ที่ /roms/screenshots/screenshot_YYYYMMDD_HHMMSS.png (สิทธิ์ ark:ark)
 
-4. การจับภาพผ่าน Linux Framebuffer (/dev/fb0):
-   - ดึงภาพตรงจากชิปประมวลผลด้วย ffmpeg
-   - ความละเอียดคมชัดเต็มจอ 640x480 พิกเซล รูปแบบไฟล์ PNG คุณภาพสูง
-   - บันทึกไฟล์ที่ /roms/screenshots/screenshot_YYYYMMDD_HHMMSS.png
-   - ตั้งสิทธิ์ไฟล์เป็น ark:ark อัตโนมัติ เปิดดูหรือดาวน์โหลดผ่าน Web File Manager ได้ทันที
+4. All-in-One TUI Manager (Screenshot_Setup.sh):
+   - จัดการติดตั้ง, เริ่ม/หยุด/รีสตาร์ต Daemon, ดูสถานะ/ภาพล่าสุด และถอนการติดตั้ง
+     ได้จากหน้าเมนูบนตัวเครื่องโดยตรงผ่าน ncurses dialog + gptokeyb
 
 5. คำสั่ง CLI สำหรับ SSH และ Terminal:
-   - สั่งแคปภาพจากคอมพิวเตอร์ผ่าน SSH หรือพิมพ์คำสั่งบนเครื่องได้โดยตรง
-   - รองรับการตั้งเวลานับถอยหลัง เช่น 'screenshot 3'
-
-6. ตัวตรวจสถานะและโหมดทดสอบปุ่ม (Button Tester):
-   - มีสคริปต์ Status_Screenshot.sh สำหรับตรวจเช็คสถานะ Process, RAM และรูปภาพล่าสุด
-   - มีโหมดทดสอบปุ่มกดแบบ Realtime เพื่อตรวจสอบปุ่มบนเครื่องและรหัส Event
+   - สั่งแคปภาพจาก SSH/Terminal ด้วยคำสั่ง 'screenshot' หรือ 'screenshot 3'
+   - ไม่พิมพ์ข้อความลง /dev/tty1 จึงไม่รบกวนหน้าจอ TUI หรือเกมที่กำลังเปิดอยู่
 
 
-โครงสร้างไฟล์ในชุดเครื่องมือ:
+โครงสร้างไฟล์ (Archetype 2 - Flat Side-by-Side):
 ------------------------------------------------------------------------------
-d:\me\r36h\tools\screenshot\
-├── Install_Screenshot.sh       <-- สคริปต์ติดตั้ง Daemon และคำสั่ง CLI
-├── Status_Screenshot.sh        <-- สคริปต์ตรวจเช็คสถานะ + โหมดทดสอบปุ่มกด
-├── Uninstall_Screenshot.sh     <-- สคริปต์ถอนการติดตั้งอย่างสมบูรณ์
-├── README.txt                  <-- เอกสารคู่มือการใช้งานฉบับนี้
-├── app/                        <-- โฟลเดอร์แอพพลิเคชันภายใน
-│   └── screenshot.sh           <-- สคริปต์จับภาพหน้าจอสำหรับ CLI (/usr/local/bin/)
-└── daemon/                     <-- โฟลเดอร์ Daemon และ Service
-    ├── screenshot_daemon.py    <-- Python Daemon ตรวจจับปุ่ม SELECT + Y
-    └── screenshot-daemon.service <-- Systemd service unit
+screenshot/
+├── Screenshot_Setup.sh              <-- All-in-One TUI Manager (เมนูหลัก)
+├── README.txt                       <-- เอกสารคู่มือการใช้งานฉบับนี้
+├── images/
+│   └── Screenshot_Setup-thumb.png   <-- Cover art 512x512
+└── screenshot/                      <-- โฟลเดอร์ข้อมูลภายในแบบแบน (Zero .sh)
+    ├── drm_snap                     <-- ARM64 binary จับภาพผ่าน DRM/KMS (VBlank)
+    ├── drm_snap.c                   <-- ซอร์สโค้ดภาษา C ของ drm_snap
+    ├── screenshot-cli               <-- สคริปต์คำสั่ง CLI (/usr/local/bin/screenshot)
+    ├── screenshot_daemon.py         <-- Python Daemon ตรวจจับ Volume Up + Volume Down
+    ├── screenshot-daemon.service    <-- Systemd service unit template
+    └── images/
+        └── Screenshot_Setup-thumb.png
 
 
-วิธีติดตั้ง (Installation):
+วิธีติดตั้งและใช้งาน:
 ------------------------------------------------------------------------------
-รันคำสั่งติดตั้งผ่าน Terminal หรือ SSH:
-   sudo bash /roms/tools/screenshot/Install_Screenshot.sh
-
-สคริปต์จะทำการ:
-1. ติดตั้งคำสั่ง 'screenshot' ลงใน /usr/local/bin/
-2. ลงทะเบียนและเปิดใช้งาน systemd service (screenshot-daemon.service)
-3. เริ่มทำงาน Background Daemon อัตโนมัติ
-4. ลบทางลัดเมนูเดิมใน /roms/tools/ (หากมี) เพื่อให้ไม่เกะกะหน้าเมนู Tools
-
-
-วิธีใช้งาน (Usage):
-------------------------------------------------------------------------------
-1. ใช้งานผ่านปุ่มลัด (Hotkey):
-   - ขณะเปิดเครื่อง อยู่ที่หน้าเมนู หรือกำลังเล่นเกมใดๆ:
-     กดปุ่ม [SELECT] ค้างไว้แล้วกด [Y] พร้อมกัน
-   - หน้าจอจะกะพริบคล้ายชัตเตอร์กล้อง 1 ครั้งเมื่อภาพถูกบันทึกสำเร็จ
-
-2. ใช้งานผ่าน Terminal / SSH:
-   - บันทึกภาพทันที:
-       screenshot
-   - บันทึกภาพพร้อมนับถอยหลัง (เช่น 3 วินาที):
-       screenshot 3
-   - สั่งแคปจากคอมพิวเตอร์ผ่าน SSH:
-       ssh ark@<IP_เครื่อง> "sudo screenshot"
-
-3. ตรวจสอบสถานะและทดสอบปุ่ม (Status & Diagnostics):
-   - รันคำสั่ง:
-       sudo bash /roms/tools/screenshot/Status_Screenshot.sh
-   - จะแสดงสถานะ Service, PID, RAM, จำนวนภาพที่เซฟไว้ และบันทึกล่าสุด
-   - กด [T] หรือ [1] เพื่อเข้าสู่ Button Test Mode สำหรับกดดูปุ่มบน Gamepad แบบสดๆ
-
-4. ดาวน์โหลดภาพออกจากเครื่อง:
-   - ผ่าน Web File Manager: เข้าพอร์ต 80 (เช่น http://192.168.1.9) แล้วเปิดโฟลเดอร์ /roms/screenshots/
-   - ผ่าน SFTP/SCP: ดึงไฟล์จากไดเรกทอรี /roms/screenshots/
-
-
-วิธีถอนการติดตั้ง (Uninstallation):
-------------------------------------------------------------------------------
-หากต้องการปิดการทำงานและถอนการติดตั้ง:
-   sudo bash /roms/tools/screenshot/Uninstall_Screenshot.sh
-
-หมายเหตุ: ไฟล์ภาพทั้งหมดใน /roms/screenshots/ จะยังคงถูกเก็บรักษาไว้ ไม่ถูกลบ
+1. คัดลอก Screenshot_Setup.sh, images/ และโฟลเดอร์ screenshot/ ไปไว้ที่
+   /roms/tools/ (หรือ /roms/ports/) แบบ side-by-side
+2. เปิด Screenshot_Setup.sh จากเมนูบนเครื่อง (หรือรันผ่าน SSH ด้วย sudo bash)
+   แล้วเลือก "Install Screenshot (Daemon + CLI)"
+3. กด [Volume Up + Volume Down] พร้อมกันเมื่อต้องการจับภาพหน้าจอ
+   หรือสั่งผ่าน SSH: sudo screenshot
