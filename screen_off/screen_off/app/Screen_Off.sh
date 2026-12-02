@@ -12,6 +12,31 @@ if [ "$(id -u)" -ne 0 ]; then
     exec sudo -E "$0" "$@"
 fi
 
+print_msg() {
+    if [ -t 0 ]; then
+        echo -e "$1"
+    fi
+}
+
+# 0. Fast-Path: Turn off backlight immediately (no flicker), then delegate
+#    wake/governor handling to auto_screen_off_daemon.py via SIGUSR1.
+DAEMON_PID=$(pgrep -f "auto_screen_off_daemon.py" | head -n 1)
+if [ -n "$DAEMON_PID" ]; then
+    for b_path in /sys/class/backlight/*; do
+        if [ -d "$b_path" ] && [ -w "$b_path/brightness" ]; then
+            echo 0 > "$b_path/brightness" 2>/dev/null || true
+            break
+        fi
+    done
+    if [ ! -t 0 ] && [ -w /dev/tty1 ]; then
+        printf '\033[3J\033[2J\033[H\033[?25l' > /dev/tty1 2>/dev/null || true
+    fi
+    kill -USR1 "$DAEMON_PID" 2>/dev/null && {
+        print_msg "[✓] สั่งปิดหน้าจอผ่าน Auto Screen Off Daemon แล้ว"
+        exit 0
+    }
+fi
+
 # 1. Locate backlight controller and read current brightness
 BACKLIGHT_DIR=""
 SAVED_BRIGHTNESS=100
@@ -32,108 +57,238 @@ if [ -n "$BACKLIGHT_DIR" ]; then
         if [ -n "$MAX_VAL" ] && [ "$MAX_VAL" -gt 0 ] 2>/dev/null; then
             SAVED_BRIGHTNESS="$MAX_VAL"
         else
-            SAVED_BRIGHTNESS=80
+            SAVED_BRIGHTNESS=100
         fi
     fi
 fi
 
-if [ -z "$SAVED_BRIGHTNESS" ] || [ "$SAVED_BRIGHTNESS" -le 0 ] 2>/dev/null; then
-    SAVED_BRIGHTNESS=80
-fi
+# 2. CPU Governor Power-Saving & Safety Restore
+GOVERNOR_STATE_FILE="/run/screen_off_governor.state"
+SAVED_GOVERNORS=""
 
-# 2. Safety restore function & Trap
+discover_governor_paths() {
+    local candidates=""
+    local seen=""
+    local p real
+
+    for p in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+        [ -e "$p" ] && candidates="$candidates $p"
+    done
+    if [ -z "$candidates" ]; then
+        for p in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+            [ -e "$p" ] && candidates="$candidates $p"
+        done
+    fi
+
+    for p in $candidates; do
+        real=$(readlink -f "$p" 2>/dev/null || echo "$p")
+        if [ -w "$real" ] && [[ " $seen " != *" $real "* ]]; then
+            seen="$seen $real"
+            echo "$real"
+        fi
+    done
+}
+
+pick_target_governor() {
+    local gov_path="$1"
+    local avail_file="$(dirname "$gov_path")/scaling_available_governors"
+    local avail=""
+    [ -r "$avail_file" ] && avail=$(cat "$avail_file" 2>/dev/null)
+    for g in powersave conservative; do
+        if [[ " $avail " == *" $g "* ]]; then
+            echo "$g"
+            return 0
+        fi
+    done
+    return 1
+}
+
+set_powersave_governor() {
+    local paths gov_path target current tmp_state
+    paths=$(discover_governor_paths)
+    [ -z "$paths" ] && return
+
+    # Preserve existing state file if already created (e.g. by daemon)
+    if [ ! -s "$GOVERNOR_STATE_FILE" ]; then
+        tmp_state="${GOVERNOR_STATE_FILE}.tmp.$$"
+        : > "$tmp_state" 2>/dev/null || true
+        for gov_path in $paths; do
+            target=$(pick_target_governor "$gov_path") || continue
+            current=$(cat "$gov_path" 2>/dev/null)
+            if [ -n "$current" ] && [ "$current" != "$target" ]; then
+                echo "${gov_path}=${current}" >> "$tmp_state" 2>/dev/null || true
+                SAVED_GOVERNORS="${SAVED_GOVERNORS}${gov_path}=${current}"$'\n'
+            fi
+        done
+        if [ -s "$tmp_state" ]; then
+            mv -f "$tmp_state" "$GOVERNOR_STATE_FILE" 2>/dev/null || rm -f "$tmp_state" 2>/dev/null
+        else
+            rm -f "$tmp_state" 2>/dev/null
+        fi
+    fi
+
+    for gov_path in $paths; do
+        target=$(pick_target_governor "$gov_path") || continue
+        echo "$target" > "$gov_path" 2>/dev/null || true
+    done
+}
+
+restore_governor() {
+    local line gov_path orig_gov
+    if [ -s "$GOVERNOR_STATE_FILE" ]; then
+        while IFS='=' read -r gov_path orig_gov; do
+            if [ -n "$gov_path" ] && [ -n "$orig_gov" ] && [ -w "$gov_path" ]; then
+                echo "$orig_gov" > "$gov_path" 2>/dev/null || true
+            fi
+        done < "$GOVERNOR_STATE_FILE"
+        rm -f "$GOVERNOR_STATE_FILE" 2>/dev/null || true
+    elif [ -n "$SAVED_GOVERNORS" ]; then
+        while IFS='=' read -r gov_path orig_gov; do
+            if [ -n "$gov_path" ] && [ -n "$orig_gov" ] && [ -w "$gov_path" ]; then
+                echo "$orig_gov" > "$gov_path" 2>/dev/null || true
+            fi
+        done <<< "$SAVED_GOVERNORS"
+    fi
+    SAVED_GOVERNORS=""
+}
+
 RESTORED=0
+INPUT_PIDS=""
+
 restore_screen() {
     if [ "$RESTORED" -eq 1 ]; then
         return
     fi
     RESTORED=1
 
-    # Restore framebuffer blanking
-    if [ -w /sys/class/graphics/fb0/blank ]; then
-        echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null || true
+    # Terminate background input watchers if still active
+    if [ -n "$INPUT_PIDS" ]; then
+        kill -9 $INPUT_PIDS 2>/dev/null || true
     fi
 
-    # Restore backlight brightness
+    # Restore CPU governor and backlight immediately (no fb0/blank panel re-init lag)
+    restore_governor
+
+    # Clear tty1 text/cursor when launched from playfe
+    if [ ! -t 0 ] && [ -w /dev/tty1 ]; then
+        printf '\033[3J\033[2J\033[H\033[?25l' > /dev/tty1 2>/dev/null || true
+    fi
+
     if [ -n "$BACKLIGHT_DIR" ] && [ -w "$BACKLIGHT_DIR/brightness" ]; then
         echo "$SAVED_BRIGHTNESS" > "$BACKLIGHT_DIR/brightness" 2>/dev/null || true
     fi
+
+    print_msg "\n[✓] หน้าจอเปิดแล้ว"
 }
 trap restore_screen EXIT INT TERM HUP
 
-# 3. Clear console before turning off backlight (Instant silent blackout)
-clear > /dev/tty1 2>/dev/null || true
-clear 2>/dev/null || true
+# 3. Clear terminal (if interactive) or blank tty1 text & cursor (if playfe)
+if [ -t 0 ]; then
+    clear 2>/dev/null || true
+elif [ -w /dev/tty1 ]; then
+    printf '\033[3J\033[2J\033[H\033[?25l' > /dev/tty1 2>/dev/null || true
+fi
 
-# 4. Turn off screen (Backlight = 0 & fb0 blank)
+# 4. Turn off screen (Backlight = 0 & CPU governor powersave)
 if [ -n "$BACKLIGHT_DIR" ] && [ -w "$BACKLIGHT_DIR/brightness" ]; then
     echo 0 > "$BACKLIGHT_DIR/brightness" 2>/dev/null || true
 fi
 
-if [ -w /sys/class/graphics/fb0/blank ]; then
-    echo 1 > /sys/class/graphics/fb0/blank 2>/dev/null || true
+set_powersave_governor
+
+# Debounce 0.8s so releasing the launch button in playOS does not immediately wake the screen
+sleep 0.8
+
+# 5. Dual-Input Listener: Python stdlib evdev (EV_KEY press only) + Fallback
+INPUT_PIDS=""
+
+# 5.1 Keyboard / TTY listener (only when running interactively on a real TTY, e.g. SSH)
+if [ -t 0 ]; then
+    (
+        read -s -n 1 -r 2>/dev/null || sleep 86400
+    ) &
+    INPUT_PIDS="$INPUT_PIDS $!"
 fi
 
-# 5. Smart Input Listener in Python
-# - Drains initial button events (e.g. user releasing button 'A')
-# - Ignores button release (value == 0) and analog drift (EV_ABS)
-# - Wakes up ONLY on genuine key-down (value == 1) or keyboard keypress
-python3 -c '
-import evdev, select, sys, time, signal
+# 5.2 Python stdlib /dev/input/event* watcher (wakes ONLY on real button press, ignores analog drift & key-release)
+PYTHON_WATCHER_STARTED=0
+if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import glob, os, select, signal, struct, sys, time
 
-def handle_sig(s, f):
+def handle_exit(sig, frame):
     sys.exit(0)
 
-signal.signal(signal.SIGINT, handle_sig)
-signal.signal(signal.SIGTERM, handle_sig)
+signal.signal(signal.SIGINT, handle_exit)
+signal.signal(signal.SIGTERM, handle_exit)
+try:
+    signal.signal(signal.SIGHUP, handle_exit)
+except Exception:
+    pass
 
-# Open all input devices that support EV_KEY
-devs = []
-for p in evdev.list_devices():
+fds = []
+for p in sorted(glob.glob("/dev/input/event*")):
     try:
-        d = evdev.InputDevice(p)
-        if 1 in d.capabilities():
-            devs.append(d)
+        fds.append(os.open(p, os.O_RDONLY | os.O_NONBLOCK))
     except Exception:
         pass
 
-# Drain initial events (ignore button "A" release from launcher)
-time.sleep(0.4)
-for d in devs:
-    try:
-        while d.read_one() is not None:
-            pass
-    except Exception:
-        pass
+if not fds:
+    time.sleep(86400)
+    sys.exit(0)
 
-fds = {d.fd: d for d in devs}
-read_list = list(fds.keys())
+# Drain any buffered events from before/during debounce
+for fd in fds:
+    while True:
+        r, _, _ = select.select([fd], [], [], 0)
+        if not r:
+            break
+        try:
+            if not os.read(fd, 24):
+                break
+        except Exception:
+            break
 
-# Also include stdin / tty if available
-if sys.stdin.isatty():
-    read_list.append(sys.stdin.fileno())
-
-# Wait for key-down event
+# Wait for EV_KEY press (type=1, val=1), D-Pad HAT (type=3, code 16/17), or Analog >= 30% (|val|>=540)
 while True:
-    try:
-        r, _, _ = select.select(read_list, [], [])
-    except Exception:
-        break
-
+    r, _, _ = select.select(fds, [], [])
     for fd in r:
-        if fd in fds:
-            d = fds[fd]
+        while True:
             try:
-                for ev in d.read():
-                    if ev.type == 1 and ev.value == 1:
-                        # Genuine button pressed down!
-                        sys.exit(0)
+                data = os.read(fd, 24)
+            except BlockingIOError:
+                break
             except Exception:
-                pass
-        else:
-            # stdin / keyboard activity
-            sys.exit(0)
-' 2>/dev/null
+                break
+            if not data or len(data) < 24:
+                break
+            _, _, ev_type, ev_code, ev_val = struct.unpack("llHHi", data[:24])
+            if (
+                (ev_type == 1 and ev_val == 1)
+                or (ev_type == 3 and ev_code in (16, 17) and ev_val != 0)
+                or (ev_type == 3 and ev_code in (0, 1, 3, 4) and abs(ev_val) >= 540)
+            ):
+                sys.exit(0)
+' 2>/dev/null &
+    INPUT_PIDS="$INPUT_PIDS $!"
+    PYTHON_WATCHER_STARTED=1
+fi
 
+# 5.3 Fallback dd listener ONLY if python3 is unavailable
+if [ "$PYTHON_WATCHER_STARTED" -eq 0 ]; then
+    for ev in /dev/input/event*; do
+        if [ -r "$ev" ]; then
+            ( dd if="$ev" of=/dev/null bs=24 count=1 2>/dev/null ) &
+            INPUT_PIDS="$INPUT_PIDS $!"
+        fi
+    done
+fi
+
+# Wait for any input source to trigger
+wait -n $INPUT_PIDS 2>/dev/null || sleep 2
+
+# Cleanup and restore
+kill -9 $INPUT_PIDS 2>/dev/null || true
 restore_screen
+
 exit 0

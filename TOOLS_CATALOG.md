@@ -8,23 +8,23 @@
 
 | ไดเรกทอรี | Archetype | รายการเมนูใน `/roms/tools/` | หน้าที่หลัก & คำอธิบายสั้น |
 | :--- | :--- | :--- | :--- |
-| [`mercusys_wifi/`](file:///d:/me/r36h/tools/mercusys_wifi/) | Archetype 4 (Driver) | *(ซ่อนใน gamelist.xml)* | ติดตั้งไดรเวอร์ RTL8188EU (`8188eu.ko`) สำหรับ USB Wi-Fi ดองเกิล Mercusys MW150US |
-| [`WebFileManager/`](file:///d:/me/r36h/tools/WebFileManager/) | Archetype 1 (Service) | `WebFileManager.sh` | เว็บเบราว์เซอร์จัดการไฟล์แบบไร้สาย (Filebrowser พอร์ต 80) รวม Start/Stop/Auto-Start ใน TUI เดียว |
-| [`remote_services/`](file:///d:/me/r36h/tools/remote_services/) | Archetype 3 (One-Shot) | `Remote_Services.sh` | All-in-One TUI เปิด/ปิด Auto-Start และ Start/Stop ทันทีสำหรับ Samba (`smbd`+`nmbd`) และ FileBrowser (คง SSH ไว้เสมอ) |
-| [`web_terminal/`](file:///d:/me/r36h/tools/web_terminal/) | Archetype 1 (Service) | `Start_Web_Terminal.sh`<br>`Stop_Web_Terminal.sh` | เว็บเทอร์มินัลไร้สาย (ttyd พอร์ต 7681) สิทธิ์ Root Shell ควบคุมเครื่องผ่านเบราว์เซอร์ |
-| [`check_usb/`](file:///d:/me/r36h/tools/check_usb/) | Archetype 3 (One-Shot) | `check_usb.sh` | ตรวจสอบอุปกรณ์ USB OTG, ชิปเซ็ตที่เชื่อมต่อ, และไดรเวอร์เคอร์เนลที่โหลดอยู่ |
-| [`speedtest/`](file:///d:/me/r36h/tools/speedtest/) | Archetype 3 (One-Shot) | `Speedtest.sh` | วัดความเร็วอินเทอร์เน็ต (Ping / Download / Upload) แสดงผลสองภาษาบนหน้าจอเครื่อง |
-| [`screenshot/`](file:///d:/me/r36h/tools/screenshot/) | Archetype 2 & 3 | `Screenshot.sh` | จับภาพหน้าจอ Framebuffer (`/dev/fb0`) + Background Daemon ฟังปุ่ม SELECT+Y |
-| [`quick_tools/`](file:///d:/me/r36h/tools/quick_tools/) | Archetype 4 (Mount) | *(ซ่อนใน gamelist.xml)* | สร้างทางลัด `/roms/00_tools` แบบ Bind Mount เพื่อให้เข้าถึง Tools ได้จากหน้าแรก |
-| [`tools_menu/`](file:///d:/me/r36h/tools/tools_menu/) | Archetype 4 (Config) | *(ซ่อนใน gamelist.xml)* | เปิดใช้งานแท็บหมวดหมู่ `TOOLS` ใน `es_systems.cfg` บน playOS 4.0 (`playfe`) |
-| [`set_led/`](file:///d:/me/r36h/tools/set_led/) | Archetype 3 (One-Shot) | `Set_LED_to_Red.sh`<br>`Set_LED_to_Blue.sh` | สลับสีไฟสถานะ LED (สีแดง/สีน้ำเงิน) จำค่าข้ามการรีบูต + ปรับปรุง `batt_led.service` |
+| [`mercusys_wifi/`](file:///mnt/d/r36h/tools/mercusys_wifi/) | Archetype 4 (Driver) | *(ซ่อนใน gamelist.xml)* | ติดตั้งไดรเวอร์ RTL8188EU (`8188eu.ko`) สำหรับ USB Wi-Fi ดองเกิล Mercusys MW150US |
+| [`WebFileManager/`](file:///mnt/d/r36h/tools/WebFileManager/) | Archetype 1 (Service) | `WebFileManager.sh` | เว็บเบราว์เซอร์จัดการไฟล์แบบไร้สาย (Filebrowser พอร์ต 80) รวม Start/Stop/Auto-Start ใน TUI เดียว |
+| [`remote_services/`](file:///mnt/d/r36h/tools/remote_services/) | Archetype 3 (One-Shot) | `Remote_Services.sh` | All-in-One TUI เปิด/ปิด Auto-Start และ Start/Stop ทันทีสำหรับ Samba (`smbd`+`nmbd`) และ FileBrowser (คง SSH ไว้เสมอ) |
+| [`web_terminal/`](file:///mnt/d/r36h/tools/web_terminal/) | Archetype 1 (Service) | `Start_Web_Terminal.sh`<br>`Stop_Web_Terminal.sh` | เว็บเทอร์มินัลไร้สาย (ttyd พอร์ต 7681) สิทธิ์ Root Shell ควบคุมเครื่องผ่านเบราว์เซอร์ |
+| [`check_usb/`](file:///mnt/d/r36h/tools/check_usb/) | Archetype 3 (One-Shot) | `check_usb.sh` | ตรวจสอบอุปกรณ์ USB OTG, ชิปเซ็ตที่เชื่อมต่อ, และไดรเวอร์เคอร์เนลที่โหลดอยู่ |
+| [`speedtest/`](file:///mnt/d/r36h/tools/speedtest/) | Archetype 3 (One-Shot) | `Speedtest.sh` | วัดความเร็วอินเทอร์เน็ต (Ping / Download / Upload) แสดงผลสองภาษาบนหน้าจอเครื่อง |
+| [`screenshot/`](file:///mnt/d/r36h/tools/screenshot/) | Archetype 2 & 3 | `Screenshot.sh` | จับภาพหน้าจอ Framebuffer (`/dev/fb0`) + Background Daemon ฟังปุ่ม SELECT+Y |
+| [`quick_tools/`](file:///mnt/d/r36h/tools/quick_tools/) | Archetype 4 (Mount) | *(ซ่อนใน gamelist.xml)* | สร้างทางลัด `/roms/00_tools` แบบ Bind Mount เพื่อให้เข้าถึง Tools ได้จากหน้าแรก |
+| [`tools_menu/`](file:///mnt/d/r36h/tools/tools_menu/) | Archetype 4 (Config) | *(ซ่อนใน gamelist.xml)* | เปิดใช้งานแท็บหมวดหมู่ `TOOLS` ใน `es_systems.cfg` บน playOS 4.0 (`playfe`) |
+| [`set_led/`](file:///mnt/d/r36h/tools/set_led/) | Archetype 3 (One-Shot) | `Set_LED_to_Red.sh`<br>`Set_LED_to_Blue.sh` | สลับสีไฟสถานะ LED (สีแดง/สีน้ำเงิน) จำค่าข้ามการรีบูต + ปรับปรุง `batt_led.service` |
 | [`nfsu2_thai/`](file:///d:/me/nfsu2-r36s/tools/nfsu2_thai/) | Archetype 3 (One-Shot) | `NFSU2_Thai.sh` | All-in-One Smart TUI จัดการภาษาไทย NFSU2, สลับภาษาไทย/อังกฤษ, เปิด/ปิด Fast Boot, และถอนการติดตั้ง |
 | [`nfsu2_reset_controls/`](file:///d:/me/nfsu2-r36s/tools/nfsu2_reset_controls/) | Archetype 3 (One-Shot) | `NFSU2_Reset_Controls.sh` | All-in-One TUI ซ่อมแซมและรีเซ็ตค่าปุ่มเกม NFSU2 กลับค่าเริ่มต้นโรงงาน พร้อมระบบสำรองและกู้คืนเซฟ |
-| [`screen_off/`](file:///d:/me/r36h/tools/screen_off/) | Archetype 2 & 3 | `Screen_Off.sh`<br>`Screen_Off_Setup.sh` | สั่งดับไฟหน้าจอ (Backlight) ทันทีแบบเงียบสนิท + เมนูจัดการตั้งค่า All-in-One TUI (Screen_Off_Setup.sh) บน playfe / Tools menu |
-| [`power_button/`](file:///d:/me/r36h/tools/power_button/) | Archetype 2 (Daemon) | `Power_Button_Setup.sh` | All-in-One TUI Manager ดักฟังปุ่ม Power (ตั้งเวลา Hold 1-3s, Countdown 3-10s, Short Press Action, รับยกเลิกเฉพาะ A/B/X/Y) |
-| [`setup_ui/`](file:///d:/me/r36h/tools/setup_ui/) | Engine / Shared | `Demo_Setup.sh`<br>`Demo_Dialog_TUI.sh` | ไลบรารีกลาง C/SDL2 KMSDRM UI Setup Wizard และ `fb0_mirror` สำหรับแสดง TUI จริง |
-| [`rtl/`](file:///d:/me/r36h/tools/rtl/) | Assets / Firmware | — | คลังไฟล์ Microcode เฟิร์มแวร์ Realtek RTL8xxx จาก dArkOS |
-| [`XNL RTL8188FTV/`](file:///d:/me/r36h/tools/XNL%20RTL8188FTV/) | Reference | — | ซอร์สโค้ดและไฟล์อ้างอิงไดรเวอร์ RTL8188FU จากผู้ผลิต |
+| [`screen_off/`](file:///mnt/d/r36h/tools/screen_off/) | Archetype 2 & 3 | `Screen_Off.sh`<br>`Screen_Off_Setup.sh` | สั่งดับไฟหน้าจอ (Backlight) ทันทีแบบเงียบสนิท + เมนูจัดการตั้งค่า All-in-One TUI (Screen_Off_Setup.sh) บน playfe / Tools menu |
+| [`power_button/`](file:///mnt/d/r36h/tools/power_button/) | Archetype 2 (Daemon) | `Power_Button_Setup.sh` | All-in-One TUI Manager ดักฟังปุ่ม Power (ตั้งเวลา Hold 1-3s, Countdown 3-10s, Short Press Action, รับยกเลิกเฉพาะ A/B/X/Y) |
+| [`setup_ui/`](file:///mnt/d/r36h/tools/setup_ui/) | Engine / Shared | `Demo_Setup.sh`<br>`Demo_Dialog_TUI.sh` | ไลบรารีกลาง C/SDL2 KMSDRM UI Setup Wizard และ `fb0_mirror` สำหรับแสดง TUI จริง |
+| [`rtl/`](file:///mnt/d/r36h/tools/rtl/) | Assets / Firmware | — | คลังไฟล์ Microcode เฟิร์มแวร์ Realtek RTL8xxx จาก dArkOS |
+| [`XNL RTL8188FTV/`](file:///mnt/d/r36h/tools/XNL%20RTL8188FTV/) | Reference | — | ซอร์สโค้ดและไฟล์อ้างอิงไดรเวอร์ RTL8188FU จากผู้ผลิต |
 
 ---
 
@@ -33,10 +33,10 @@
 ```text
 d:\me\r36h\tools\
 ├── AGENTS.md                         <-- Master workspace rules & specifications
-├── ARCHETYPES.md                     <-- Standardized tool archetypes & layout rules
+├── .agents/skills/r36h-tool-archetypes/SKILL.md                     <-- Standardized tool archetypes & layout rules
 ├── TOOLS_CATALOG.md                  <-- This file (Master catalog & directory blueprint)
-├── PLAYFE_MENU_GUIDE.md              <-- playOS 4.0 Frontend (playfe) menu & cover art guide
-├── NCURSES_TUI_GUIDE.md              <-- Genuine Linux ncurses TUI (dialog + fb0_mirror) guide
+├── .agents/skills/playfe-integration/SKILL.md              <-- playOS 4.0 Frontend (playfe) menu & cover art guide
+├── .agents/skills/r36h-tui-fb0-mirror/SKILL.md              <-- Genuine Linux ncurses TUI (dialog + fb0_mirror) guide
 ├── LED_HARDWARE_GUIDE.md             <-- R36H Power/Status LED hardware architecture & sysfs guide
 ├── WIFI_HARDWARE_GUIDE.md            <-- Realtek USB Wi-Fi (RTL8188EU) architecture & quirks guide
 ├── mercusys_wifi/                    <-- Wi-Fi Driver & Persistence Tool

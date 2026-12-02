@@ -1,4 +1,11 @@
-# PLAYFE_MENU_GUIDE.md - playOS 4.0 Frontend (`playfe`) Menu & App Integration Guide
+---
+name: playfe-integration
+description: >-
+  Use when adding tools, cover art, es_systems.cfg entries, or debugging
+  launch, input, dialog, or stem-matching behavior in playOS 4.0 frontend (playfe).
+---
+
+# .agents/skills/playfe-integration/SKILL.md - playOS 4.0 Frontend (`playfe`) Menu & App Integration Guide
 
 คู่มือและองค์ความรู้เชิงลึก (Knowledge Base) สำหรับการเพิ่มหมวดหมู่เมนูใหม่ (เช่น `TOOLS`) และการนำแอปหรือสคริปต์ (`.sh`) ไปแสดงผลพร้อมรูปปก (`512x512`) บนหน้าจอหลักของ **playOS 4.0** (`playfe`) บนเครื่อง **R36H**
 
@@ -151,11 +158,15 @@ sh -c "( sudo bash '/roms/tools/My_Tool.sh' ) >> '/home/ark/.config/playfe/last_
   ) &
   ```
 
-### 5.2 Quirk 2: จังหวะปล่อยปุ่ม `B` หลังเปิดแอป (Button Release Debounce)
+### 5.2 Quirk 2: การดักฟัง `/dev/input/event*` (Button Release Debounce & Analog Drift)
 * เมื่อผู้ใช้กดปุ่ม `B` เพื่อเข้าแอป จังหวะที่นิ้วปล่อยปุ่ม `B` (`EV_KEY` value `0`) จะถูกส่งเข้ามาที่ `/dev/input/event*` หลังจากสคริปต์เริ่มทำงานไปแล้วประมาณ `100–300ms`
-* หากสคริปต์เริ่มดักฟัง `/dev/input/event*` ทันทีตั้งแต่วินาทีแรก (เช่น แอป `Screen_Off.sh` ที่รอรับปุ่มใดก็ได้เพื่อปลุกหน้าจอ) จังหวะปล่อยปุ่ม `B` จะไปปลุกหน้าจอทันที
+* นอกจากนี้ `GO-Super Gamepad` (`event2`) มีแกน Analog (`EV_ABS` code `0, 1, 3, 4`, ช่วง `-1800..1800`, `fuzz=32`, `flat=32`) ซึ่ง `dd if="$ev"` จะรับทุก event รวมทั้ง drift เล็กน้อยและจังหวะปล่อยปุ่ม (`val=0`) ทำให้ทริกเกอร์ผิดพลาด
 * **วิธีแก้ไขมาตรฐาน:**
-  * ใส่ `sleep 0.6` ก่อนเริ่มเปิดลูป `dd if="$ev"` ดักฟังปุ่ม เพื่อรอให้ผู้ใช้ปล่อยปุ่ม `B` ให้เสร็จก่อน
+  * ใส่ debounce `sleep 0.8` แล้วล้าง buffer ของทุก fd ก่อนเริ่มรอ
+  * ใช้ Python stdlib อ่าน `struct.unpack("llHHi", data[:24])` กรองรับเฉพาะ:
+    * กดปุ่มจริง: `ev_type == 1 and ev_val == 1`
+    * D-Pad HAT: `ev_type == 3 and ev_code in (16, 17) and ev_val != 0`
+    * Analog เกิน deadzone (~30%): `ev_type == 3 and ev_code in (0, 1, 3, 4) and abs(ev_val) >= 540`
 
 ### 5.3 การรีโหลดเมนู Frontend และข้อควรระวังเรื่อง Deadlock (ห้าม restart service จากในสคริปต์เมนู)
 * **พฤติกรรมการคืนหน้าจอของ `playfe`:**
@@ -170,11 +181,21 @@ sh -c "( sudo bash '/roms/tools/My_Tool.sh' ) >> '/home/ark/.config/playfe/last_
     4. ทั้งสองฝ่ายต่างรอกันเอง ทำให้ระบบค้างหน้าจอดำมีเคอร์เซอร์กระพริบที่มุมซ้ายบนเป็นเวลา 90 วินาที จนกระทั่ง systemd ส่งสัญญาณ `SIGKILL` มาตัดการทำงาน
 * **สรุป:** สคริปต์ผู้ใช้ (User Launchers / TUI Managers) **ไม่ต้องสั่ง restart frontend service ใดๆ ทั้งสิ้น** ปล่อยให้สคริปต์ปิดตัวลงตามปกติ `playfe` จะกลับมาอย่างราบรื่นและรวดเร็วที่สุด
 
+### 5.4 Quirk 4: Dialog "เกมปิดตัวลง", อาการหน่วง `fb0/blank` และการซ่อน `/dev/tty1`
+* **เงื่อนไข Dialog ของ `playfe` (`play::App::launch` ที่ `0x4843c`–`0x4846c`):**
+  * `playfe` จะแสดง dialog "เกมปิดตัวลง" เมื่อระยะเวลารัน `< 4.0` วินาที หรือ `exit_code` ไม่ใช่ `0` และ `143`
+* **หลีกเลี่ยง `fb0/blank` เพื่อความไว `0ms`:**
+  * การเขียน `/sys/class/graphics/fb0/blank` ทำให้เคอร์เนลต้อง re-init พาเนลจอ (~0.4–0.6s) หากต้องการเปิด-ปิดจอทันทีให้คุมเฉพาะ `/sys/class/backlight/*/brightness`
+* **ซ่อนข้อความและลดจอกระพริบเมื่อส่งต่อให้ Daemon (`SIGUSR1`):**
+  * ดับ `brightness = 0` และล้าง `/dev/tty1` พร้อมซ่อน cursor (`\033[3J\033[2J\033[H\033[?25l`) ก่อนจบสคริปต์เพื่อให้ `playfe` โหลดกลับมารอในความมืด
+* **การใช้ CPU Governor ร่วมกันกับ Daemon:**
+  * บันทึกค่าเดิมลง `/run/screen_off_governor.state` (`path=governor`) และห้ามเขียนทับหากมีไฟล์อยู่แล้ว เพื่อป้องกันไม่ให้ `powersave` ไปทับค่าเดิม
+
 ---
 
 ## 6. แนวทางการแบ่งหน้าที่สำหรับแต่ละประเภทเครื่องมือ
 
-1. **เปิดหมวดหมู่ `TOOLS` ด้วย `tools_menu` ([`tools_menu/Install_Tools_Menu.sh`](file:///d:/me/r36h/tools/tools_menu/Install_Tools_Menu.sh)):**
+1. **เปิดหมวดหมู่ `TOOLS` ด้วย `tools_menu` ([`tools_menu/Install_Tools_Menu.sh`](file:///mnt/d/r36h/tools/tools_menu/Install_Tools_Menu.sh)):**
    * เพิ่มบล็อก `<name>tools</name>` ลงใน `/etc/emulationstation/es_systems.cfg`, สร้างโฟลเดอร์ `/roms/tools/images/`, ซ่อนไฟล์ `.sh` ในโฟลเดอร์ `tools_menu/` ของตัวเองใน `gamelist.xml` และสั่ง `systemctl restart playfe.service`
 2. **เครื่องมือที่ต้องการแสดงไอคอนในเมนู `TOOLS` (Archetype 1 & 3 เช่น `screen_off`, `speedtest`, `web_terminal`, `web_filemanager`):**
    * ไม่ต้องแก้ไข `gamelist.xml` เพียงคัดลอกสคริปต์ `.sh` (ตั้งชื่อให้มีคำเดียวกับโฟลเดอร์ย่อย) ไปที่ `/roms/tools/<ScriptStem>.sh` และคัดลอกรูปปก `512x512` ไปที่ `/roms/tools/images/<ScriptStem>-thumb.png`:
