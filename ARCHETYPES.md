@@ -40,6 +40,7 @@ All user-facing tools must follow these core standards:
 5. **Action Completion & Exit Lifecycle Standard:**
    * **Install & Uninstall:** Treated as one-shot actions that exit directly to the frontend (`exit 0`) after displaying the completion summary dialog (`Press A or Enter to exit.`).
    * **Single-Config Tools:** After saving the sole configuration setting, exit directly to the frontend (`exit 0`).
+   * **Instant-Feedback Toggle Tools (e.g., `Set_LED.sh`):** Apply the change immediately and refresh back to the Main Menu without a blocking `msgbox` so the user can see/compare hardware state live and exit manually via `< Exit >` / Button `B`.
    * **Multi-Config Tools ($\ge 2$ settings):** After saving a setting, return to the setup menu (`Press A or Enter to continue.`) so the user can configure additional options before exiting manually via the menu's `Exit` option.
    * **Cancel / Back (Button B):** Always returns to the setup menu.
 

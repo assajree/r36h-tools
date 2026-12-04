@@ -17,7 +17,7 @@
 | [`screenshot/`](file:///d:/me/r36h/tools/screenshot/) | Archetype 2 & 3 | `Screenshot.sh` | จับภาพหน้าจอ Framebuffer (`/dev/fb0`) + Background Daemon ฟังปุ่ม SELECT+Y |
 | [`quick_tools/`](file:///d:/me/r36h/tools/quick_tools/) | Archetype 4 (Mount) | *(ซ่อนใน gamelist.xml)* | สร้างทางลัด `/roms/00_tools` แบบ Bind Mount เพื่อให้เข้าถึง Tools ได้จากหน้าแรก |
 | [`tools_menu/`](file:///d:/me/r36h/tools/tools_menu/) | Archetype 4 (Config) | *(ซ่อนใน gamelist.xml)* | เปิดใช้งานแท็บหมวดหมู่ `TOOLS` ใน `es_systems.cfg` บน playOS 4.0 (`playfe`) |
-| [`set_led/`](file:///d:/me/r36h/tools/set_led/) | Archetype 3 (One-Shot) | `Set_LED_to_Red.sh`<br>`Set_LED_to_Blue.sh` | สลับสีไฟสถานะ LED (สีแดง/สีน้ำเงิน) จำค่าข้ามการรีบูต + ปรับปรุง `batt_led.service` |
+| [`set_led/`](file:///d:/me/r36h/tools/set_led/) | Archetype 3 (One-Shot) | `Set_LED.sh` | All-in-One TUI สลับสีไฟสถานะ LED (Green/Blue Default <-> Red Night Mode) จำค่าข้ามการรีบูต + อัปเดต `batt_led.service` |
 | [`nfsu2_thai/`](file:///d:/me/nfsu2-r36s/tools/nfsu2_thai/) | Archetype 3 (One-Shot) | `NFSU2_Thai.sh` | All-in-One Smart TUI จัดการภาษาไทย NFSU2, สลับภาษาไทย/อังกฤษ, เปิด/ปิด Fast Boot, และถอนการติดตั้ง |
 | [`nfsu2_reset_controls/`](file:///d:/me/nfsu2-r36s/tools/nfsu2_reset_controls/) | Archetype 3 (One-Shot) | `NFSU2_Reset_Controls.sh` | All-in-One TUI ซ่อมแซมและรีเซ็ตค่าปุ่มเกม NFSU2 กลับค่าเริ่มต้นโรงงาน พร้อมระบบสำรองและกู้คืนเซฟ |
 | [`screen_off/`](file:///d:/me/r36h/tools/screen_off/) | Archetype 2 & 3 | `Screen_Off.sh`<br>`Screen_Off_Setup.sh` | สั่งดับไฟหน้าจอ (Backlight) ทันทีแบบเงียบสนิท + เมนูจัดการตั้งค่า All-in-One TUI (Screen_Off_Setup.sh) บน playfe / Tools menu |
@@ -96,13 +96,11 @@ d:\me\r36h\tools\
 │   ├── Install_Tools_Menu.sh        <-- Enables <name>tools</name> in es_systems.cfg & restarts playfe
 │   ├── Uninstall_Tools_Menu.sh      <-- Removes <name>tools</name> from es_systems.cfg
 │   └── README.txt                   <-- User guide & instructions
-├── set_led/                          <-- Power LED Color Switcher Utility (Red / Blue)
-│   ├── Install_Set_LED.sh           <-- Standalone installer for /roms/tools/
-│   ├── Uninstall_Set_LED.sh         <-- Clean uninstaller (restores Blue default)
-│   ├── README.txt                   <-- User guide & instructions
-│   └── app/                         <-- Internal application subfolder
-│       ├── Set_LED_to_Red.sh        <-- Instant switch to Red with boot persistence
-│       └── Set_LED_to_Blue.sh       <-- Instant switch to Blue with boot persistence
+├── set_led/                          <-- Power LED Color Switcher TUI (Green/Blue <-> Red)
+│   ├── Set_LED.sh                    <-- Single-File All-in-One TUI (Native dialog + gptokeyb)
+│   ├── README.txt                    <-- User guide & instructions
+│   └── images/
+│       └── Set_LED-thumb.png         <-- 512x512 Minimalist (#121212) Red LED Cover Art
 ├── nfsu2_thai/                       <-- NFSU2 Thai Manager (PortMaster Flat)
 │   ├── NFSU2_Thai.sh                <-- Master Smart TUI Manager (Install, Language, Fast Boot, Uninstall)
 │   ├── README.txt                   <-- User guide & instructions

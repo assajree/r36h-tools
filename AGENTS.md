@@ -49,6 +49,7 @@ d:\me\r36h\tools\
    * **Install (Services/Daemons):** One-shot — immediately start the service (`systemctl start`), display summary (`Press A or Enter to exit.`), and `exit 0`.
    * **Uninstall:** One-shot — stop/disable service, remove units/binaries, show confirmation, and `exit 0`.
    * **Single-Config Tools:** Show summary (`Press A or Enter to exit.`) and `exit 0`.
+   * **Instant-Feedback Toggle Tools (e.g., `Set_LED.sh`):** Apply the change immediately and refresh back to the Main Menu without a blocking `msgbox` so the user can see/compare hardware state live and exit manually via `< Exit >` / Button `B`.
    * **Multi-Config Tools ($\ge 2$ settings):** Show `Press A or Enter to continue.` and return to the Main Setup Menu; exit via Cancel/Button B.
 5. **TUI & `setup_ui` Policy:**
    * Default interactive TUI standard: **native Linux `dialog` on `/dev/tty1` + `gptokeyb`** (see [`NCURSES_TUI_GUIDE.md`](file:///d:/me/r36h/tools/NCURSES_TUI_GUIDE.md)).

@@ -20,9 +20,9 @@ flowchart LR
 
 | ค่า Logic ใน sysfs | แรงดันที่ขา GPIO 77 | การไหลของกระแสไฟ | สีไฟที่แสดงผล | ความหมายในระบบ |
 | :--- | :--- | :--- | :--- | :--- |
-| **`0` (Logic Low)** | `0V` (GND Sink) | กระแสไหลจาก `+3.3V` ผ่านไดโอดสีน้ำเงินลงขา GPIO | **สีน้ำเงิน (Blue)** | ระบบเปิดเครื่องทำงานปกติ (Power ON) |
+| **`0` (Logic Low)** | `0V` (GND Sink) | กระแสไหลจาก `+3.3V` ผ่านไดโอดสีเขียว/น้ำเงินลงขา GPIO | **สีเขียว/น้ำเงิน (Green/Blue)** | ระบบเปิดเครื่องทำงานปกติ (ขึ้นกับล็อต/รุ่นบอร์ด) |
 | **`1` (Logic High)** | `+3.3V` (Source) | แรงดันเท่ากันตัดไฟสีน้ำเงิน และขับไดโอดสีแดงลงกราวด์ | **สีแดง (Red)** | โหมดแบตเตอรี่ต่ำ หรือผู้ใช้เลือกสลับสีไฟ |
-| **`in` (Input / Hi-Z)** | ลอยขา (High-Z) | ตัวต้านทาน Pull-down ของวงจรดึงลงกราวด์ | **สีน้ำเงิน (Blue)** | ไฟกลับเป็นสีน้ำเงินตามวงจรฮาร์ดแวร์เดิม |
+| **`in` (Input / Hi-Z)** | ลอยขา (High-Z) | วงจร Pull-down / ทรานซิสเตอร์ภายนอกบน PCB ดึงลงกราวด์ | **สีเขียว/น้ำเงิน (Green/Blue)** | ไฟยังคงติดแม้ปิด Internal Pull-down ในระดับ SoC |
 
 ---
 
@@ -39,6 +39,14 @@ flowchart LR
    เนื่องจากไฟสีน้ำเงินเดิมมีความสว่างและแสงฟุ้งมากในห้องมืด ผู้เล่นจึงนิยม **สลับเป็นไฟสีแดง** (`gpio77 = 1`) แทน เพราะแสงสีแดงมีความยาวคลื่นที่นุ่มนวลกว่า สบายตากว่า และไม่แยงตาเวลากลางคืน
 2. **ทางเลือกกายภาพ (Physical Blackout 100%):**  
    หากต้องการดับไฟมืดสนิทจริง ๆ ต้องแกะฝาหลังตัวเครื่อง แล้วนำ **เทปพันสายไฟสีดำ (Black Electrical Tape)** แปะทับตัวหลอด LED จากด้านใน
+
+### 2.3 ผลการพิสูจน์ระดับรีจิสเตอร์ RK3326 (`GRF_GPIO2B_P` True Hi-Z Test)
+จากการทดสอบบนเครื่องจริง (`HL-R36H-V20`, Kernel `4.4.189`) เพื่อตัดสมมติฐานเรื่อง Internal Pull-down ของ SoC:
+1. หยุด `batt_led.service` ชั่วคราว
+2. ปิด Internal Pull-down ของ `GPIO2_PB5` (`pin 77 / gpio2-13`) ผ่านรีจิสเตอร์ `GRF_GPIO2B_P` (`0xff140074`, bits `[11:10]`):
+   `busybox devmem 0xff140074 32 0x0C000000` (ค่าเปลี่ยนจาก `0x000059AA` → `0x000051AA`, `pinconf-pins` แสดง `input bias disabled`)
+3. ตั้ง `echo in > /sys/class/gpio/gpio77/direction` (`value = 0`)
+* **ผลลัพธ์:** หลอดไฟยังคงติด **สีน้ำเงินสว่าง** ยืนยัน 100% ว่ามีวงจร Pull-down/ทรานซิสเตอร์ภายนอกบน PCB และไม่สามารถปิดไฟ LED ด้วยซอฟต์แวร์ (sysfs, pinctrl, GRF, DTB หรือ PWM) ได้
 
 ---
 
@@ -80,47 +88,28 @@ batt_led.service (Systemd Service)
 
 ---
 
-## 5. การผสานรวมเข้ากับเมนู `TOOLS` ของ `playfe` Launcher
+## 5. การใช้งานผ่านเมนู `PORTS` / `TOOLS` (`Set_LED.sh`)
 
-ในการนำสคริปต์ไปวางไว้ใน `/roms/tools/` ตัว Launcher ของ playOS (`playfe`) มีกฎการสแกนไดเรกทอรีที่สำคัญคือ **Stem-Matching Auto-Skip Rule**:
+ปัจจุบันชุดเครื่องมือ `set_led/` ใช้โครงสร้าง **Single-File Flat All-in-One TUI** (`Set_LED.sh` + `images/Set_LED-thumb.png`) ตามมาตรฐาน `ARCHETYPES.md` จึงสามารถวางไฟล์ `Set_LED.sh` และ `images/Set_LED-thumb.png` ลงใน `/roms/ports/` (หรือ `/roms/tools/`) ได้โดยตรงโดยไม่ต้องมีโฟลเดอร์ย่อยหรือสคริปต์ติดตั้งแยก
 
-### 5.1 ปัญหาเดิมกับโฟลเดอร์ `led_color/`
-* ไฟล์สั่งงานด้านนอก: `/roms/tools/Set_LED_to_Red.sh` (Stem: `setledtored`)
-* โฟลเดอร์ติดตั้งเดิม: `/roms/tools/led_color/` (Normalized: `ledcolor`)
-* เนื่องจาก `"ledcolor"` **ไม่ได้** เป็นคำย่อยของ `"setledtored"` ตัว `playfe` จึงสแกนทะลุเข้าไปในโฟลเดอร์ และดึง `Install_LED_Color.sh` ขึ้นมาแสดงเป็นไอคอนซ้ำในเมนู TOOLS
-
-### 5.2 วิธีแก้ปัญหาด้วยโฟลเดอร์ `set_led/` (Stem-Match Perfect Fit)
-เมื่อเปลี่ยนชื่อโฟลเดอร์เป็น **`set_led/`**:
-* โฟลเดอร์ `set_led/` $\rightarrow$ แปลงเป็น Normalized Stem: **`"setled"`** (ความยาว 6 ตัวอักษร `> 4`)
-* สคริปต์ภายนอก 1: `/roms/tools/Set_LED_to_Red.sh` $\rightarrow$ Normalized Stem: **`"setledtored"`**
-* สคริปต์ภายนอก 2: `/roms/tools/Set_LED_to_Blue.sh` $\rightarrow$ Normalized Stem: **`"setledtoblue"`**
-
-```mermaid
-flowchart TD
-    Scanner["playfe Directory Scanner"] --> Check{"'setled' in 'setledtored'?"}
-    Check -- Yes --> Skip["Auto-Skip /roms/tools/set_led/"]
-    Skip --> CleanMenu["เมนู TOOLS แสดงเฉพาะ: Set_LED_to_Red & Set_LED_to_Blue (ไม่แสดงตัวติดตั้ง) ✓"]
-```
-
-ผลลัพธ์คือ **`playfe` จะข้ามการสแกนโฟลเดอร์ `set_led/` โดยสมบูรณ์ตั้งแต่ระดับเคอร์เนลของ Frontend** ทำให้ไฟล์ติดตั้ง (`Install_Set_LED.sh`) ไม่ปรากฏให้เห็นในเมนู TOOLS อย่างแน่นอน 100%
+ภายใน TUI จะรองรับการสลับระหว่าง:
+* **`[ 1 ] Green/Blue LED (Default)`** — รองรับทั้งเครื่องรุ่นที่ใช้ไฟปกติสีเขียวและสีน้ำเงิน (`gpio77 = 0`)
+* **`[ 2 ] Red LED (Night Mode)`** — สลับเป็นไฟสีแดงสำหรับเล่นในที่มืด (`gpio77 = 1`)
 
 ---
 
 ## 6. สรุปคำสั่ง Sysfs สำหรับนักพัฒนา (Cheat Sheet)
 
 ```bash
-# 1. ตรวจสอบสถานะสีไฟปัจจุบัน (0 = น้ำเงิน, 1 = แดง)
+# 1. ตรวจสอบสถานะสีไฟปัจจุบัน (0 = เขียว/น้ำเงิน, 1 = แดง)
 cat /sys/class/gpio/gpio77/value
 
 # 2. เปลี่ยนเป็นสีแดงทันที (ชั่วคราว)
 sudo sh -c 'echo 1 > /sys/class/gpio/gpio77/value'
 
-# 3. เปลี่ยนเป็นสีน้ำเงินทันที (ชั่วคราว)
+# 3. เปลี่ยนเป็นสีเขียว/น้ำเงินทันที (ชั่วคราว)
 sudo sh -c 'echo 0 > /sys/class/gpio/gpio77/value'
 
-# 4. สลับเป็นสีแดงถาวร (รวมระบบเตือนแบตเตอรี่และการบูต)
-sudo bash /roms/tools/Set_LED_to_Red.sh
-
-# 5. สลับเป็นสีน้ำเงินถาวร (รวมระบบเตือนแบตเตอรี่และการบูต)
-sudo bash /roms/tools/Set_LED_to_Blue.sh
+# 4. เปิดเมนู TUI สลับสีไฟแบบถาวร (รวมระบบเตือนแบตเตอรี่และการบูต)
+sudo bash /roms/ports/Set_LED.sh
 ```

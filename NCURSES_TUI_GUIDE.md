@@ -274,3 +274,14 @@ if [ "$CHOICE" = "1" ]; then
         --gauge "\nPlease wait..." 8 50 0 > /dev/tty1 2>/dev/tty1
 fi
 ```
+
+---
+
+## Zero-Flicker In-Place TUI Pattern (Embedded Python `curses` + `gptokeyb`)
+
+สำหรับเครื่องมือที่ต้องการสลับค่าแล้วอัปเดตสถานะบนหน้าเดิมทันทีโดย **ไม่กระพริบ 0%** (เช่น `Set_LED.sh`) แนะนำให้ใช้ `python3` + `curses` ฝังในสคริปต์ `.sh` เดียว (Classic `dialog` Theme) ร่วมกับ `gptokeyb` แทนการวนลูปเรียก `dialog` ใหม่ทุกรอบ โดยมีกฎสำคัญ 4 ข้อ:
+
+1. **ห้ามใช้ `exec python3`:** ต้องรัน `python3 - "$TTY_DEV" << 'PYEOF'` แบบปกติแล้วจบด้วย `exit 0` เพื่อให้ `trap cleanup EXIT` ทำงานฆ่า `gptokeyb` และคืน cursor บน `/dev/tty1` ได้สมบูรณ์ตอนออก
+2. **ห้ามเรียก `stdscr.clear()` ในลูปวาดจอ:** วาดกรอบ/พื้นหลังครั้งเดียวตอนเริ่ม และอัปเดตเฉพาะข้อความสถานะ/ไฮไลต์ด้วย `stdscr.noutrefresh()` + `curses.doupdate()` เพื่อไม่ให้หน้าจอกระพริบ
+3. **ตั้ง `ESCDELAY=25` ก่อน `curses.wrapper()`:** เพื่อให้กดปุ่ม `B` (`ESC`) ออกจากเมนูได้ทันทีโดยไม่หน่วง 1 วินาที
+4. **แยกงานช้าไปรันบน Background Worker Thread เดียว:** งานที่ใช้เวลาอย่าง `systemctl restart` หรือ `os.sync()` ให้ส่งเข้า worker thread (latest-state flag) เพื่อไม่ให้ UI ค้าง แต่ต้อง `worker.shutdown(timeout=3.0)` รอให้เสร็จสมบูรณ์ก่อนออกจากโปรแกรม
