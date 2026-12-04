@@ -9,7 +9,7 @@ This workspace is a **Swiss Army Knife / Multi-Tool Suite** of standalone, offli
 * **Device / SoC:** R36H Handheld (`HL-R36H-V20`) — Rockchip RK3326 (ARM64 / aarch64)
 * **OS / Kernel:** playOS 4.0 (Linux `4.4.189`), Display Console: `/dev/tty1`
 * **SSH Access:**
-  * **Hostnames (mDNS):** `playos.local` (playOS default) / `svvv.local` (dArkOS). Only ask for manual IP if mDNS fails.
+  * **Hostnames / Fallback IP:** Try mDNS `playos.local` (playOS default) / `svvv.local` (dArkOS) first; if unreachable, fall back to fixed IP `192.168.1.47`. Only ask the user for a manual IP if both fail.
   * **Auth:** Port `22`, User `ark`, Pass `ark` (`PermitRootLogin prohibit-password` — escalate via `sudo`).
 * **Runtimes:** Bash (`/bin/bash`), Python `3.13.5` (`/usr/bin/python3`), pip `25.1.1`
 * **Ports:** `22` (SSH), `80` (Web File Manager, noauth), `7681` (Web Terminal `ttyd`)
@@ -66,3 +66,4 @@ Keep `AGENTS.md` focused on core rules. Deep specs, hardware quirks, and step-by
 7. **User Language (Thai):** Always communicate, summarize, and explain in **Thai (ภาษาไทย)** (technical terms, paths, symbols, and commands may remain in English).
 8. **Frontend Deadlock Prevention:** Never run `systemctl restart playfe.service` or `emulationstation.service` inside menu-launched scripts (causes a 90s systemd cgroup deadlock).
 9. **On-Demand Remote Testing:** Never auto-connect to physical R36H via SSH/SFTP on code edits; test on hardware **only** when explicitly instructed by the user.
+10. **Relative Links in Repo Docs:** Use relative paths (e.g., `.agents/rules/...`, `set_led/`) inside committed workspace Markdown files — never machine-specific `file:///d:/...` or `file:///mnt/d/...` URLs — to prevent Windows/WSL merge conflicts.
