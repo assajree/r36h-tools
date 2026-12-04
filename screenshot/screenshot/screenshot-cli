@@ -32,9 +32,16 @@ mkdir -p "$SAVE_DIR"
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 OUTPUT_FILE="$SAVE_DIR/screenshot_${TIMESTAMP}.png"
 
-DRM_SNAP="/usr/local/bin/drm_snap"
-if [ ! -x "$DRM_SNAP" ]; then
-    print_ui "ERROR: drm_snap binary not found at $DRM_SNAP"
+SCRIPT_DIR="$(cd "$(dirname "$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
+DRM_SNAP=""
+for cand in "${SCRIPT_DIR}/drm_snap" "/opt/screenshot/drm_snap" "/usr/local/bin/drm_snap"; do
+    if [ -x "$cand" ]; then
+        DRM_SNAP="$cand"
+        break
+    fi
+done
+if [ -z "$DRM_SNAP" ]; then
+    print_ui "ERROR: drm_snap binary not found"
     exit 1
 fi
 

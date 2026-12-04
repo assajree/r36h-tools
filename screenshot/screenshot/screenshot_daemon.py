@@ -33,7 +33,7 @@ def log(msg):
     print(f"[screenshot_daemon] {msg}", flush=True)
 
 def find_drm_snap():
-    for path in ("/usr/local/bin/drm_snap", os.path.join(SCRIPT_DIR, "drm_snap")):
+    for path in (os.path.join(SCRIPT_DIR, "drm_snap"), "/opt/screenshot/drm_snap", "/usr/local/bin/drm_snap"):
         if os.path.isfile(path) and os.access(path, os.X_OK):
             return path
     return None

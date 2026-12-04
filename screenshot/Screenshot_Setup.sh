@@ -18,9 +18,9 @@ DATA_DIR="${SCRIPT_DIR}/screenshot"
 
 SERVICE_NAME="screenshot-daemon.service"
 SERVICE_DST="/etc/systemd/system/${SERVICE_NAME}"
+APP_DIR="/opt/screenshot"
 BIN_DIR="/usr/local/bin"
 CLI_DST="${BIN_DIR}/screenshot"
-SNAP_DST="${BIN_DIR}/drm_snap"
 SAVE_DIR="/roms/screenshots"
 
 # ------------------------------------------------------------------------------
@@ -134,7 +134,7 @@ export DIALOGRC="$DIALOGRC_TMP"
 # Helper Functions
 # ------------------------------------------------------------------------------
 is_installed() {
-    [ -f "$SERVICE_DST" ] && [ -x "$SNAP_DST" ] && [ -x "$CLI_DST" ]
+    [ -f "$SERVICE_DST" ] && [ -x "${APP_DIR}/drm_snap" ] && [ -f "${APP_DIR}/screenshot_daemon.py" ] && [ -e "$CLI_DST" ]
 }
 
 is_running() {
@@ -149,20 +149,22 @@ do_install() {
     fi
 
     (
-        echo "15" ; echo "XXX" ; echo "Preparing /roms/screenshots directory..." ; echo "XXX"
-        mkdir -p "$SAVE_DIR" "$BIN_DIR"
+        echo "15" ; echo "XXX" ; echo "Preparing /opt/screenshot and /roms/screenshots..." ; echo "XXX"
+        mkdir -p "$APP_DIR" "$SAVE_DIR" "$BIN_DIR"
         chown -R ark:ark "$SAVE_DIR" 2>/dev/null || true
         sleep 0.2
 
-        echo "40" ; echo "XXX" ; echo "Installing drm_snap and screenshot CLI..." ; echo "XXX"
-        cp -f "${DATA_DIR}/drm_snap" "$SNAP_DST"
-        cp -f "${DATA_DIR}/screenshot-cli" "$CLI_DST"
-        chmod 755 "$SNAP_DST" "$CLI_DST" "${DATA_DIR}/screenshot_daemon.py"
-        rm -f /roms/tools/Screenshot.sh /roms/ports/Screenshot.sh 2>/dev/null || true
+        echo "40" ; echo "XXX" ; echo "Installing files into ${APP_DIR}..." ; echo "XXX"
+        cp -f "${DATA_DIR}/drm_snap" "${APP_DIR}/drm_snap"
+        cp -f "${DATA_DIR}/screenshot_daemon.py" "${APP_DIR}/screenshot_daemon.py"
+        cp -f "${DATA_DIR}/screenshot-cli" "${APP_DIR}/screenshot-cli"
+        chmod 755 "${APP_DIR}/drm_snap" "${APP_DIR}/screenshot_daemon.py" "${APP_DIR}/screenshot-cli"
+        ln -sf "${APP_DIR}/screenshot-cli" "$CLI_DST"
+        rm -f "${BIN_DIR}/drm_snap" /roms/tools/Screenshot.sh /roms/ports/Screenshot.sh 2>/dev/null || true
         sleep 0.2
 
         echo "70" ; echo "XXX" ; echo "Registering screenshot-daemon.service..." ; echo "XXX"
-        sed "s|@DATA_DIR@|${DATA_DIR}|g" "${DATA_DIR}/screenshot-daemon.service" > "$SERVICE_DST"
+        cp -f "${DATA_DIR}/screenshot-daemon.service" "$SERVICE_DST"
         systemctl daemon-reload
         systemctl enable "$SERVICE_NAME" >/dev/null 2>&1
         sleep 0.2
@@ -200,8 +202,9 @@ do_uninstall() {
         systemctl daemon-reload
         sleep 0.3
 
-        echo "70" ; echo "XXX" ; echo "Removing CLI binaries..." ; echo "XXX"
-        rm -f "$CLI_DST" "$SNAP_DST"
+        echo "70" ; echo "XXX" ; echo "Removing ${APP_DIR} and CLI symlink..." ; echo "XXX"
+        rm -rf "$APP_DIR"
+        rm -f "$CLI_DST" "${BIN_DIR}/drm_snap"
         sleep 0.2
 
         echo "100" ; echo "XXX" ; echo "Uninstall complete!" ; echo "XXX"

@@ -4,7 +4,7 @@ After=multi-user.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 @DATA_DIR@/screenshot_daemon.py
+ExecStart=/usr/bin/python3 /opt/screenshot/screenshot_daemon.py
 Restart=always
 RestartSec=3
 StandardOutput=journal
