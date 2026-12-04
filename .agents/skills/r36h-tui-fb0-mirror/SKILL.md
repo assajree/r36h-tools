@@ -113,17 +113,27 @@ When bridging `/dev/fb0` onto the KMSDRM screen via SDL2, four subtle hardware a
     # CRITICAL: NEVER include < "$DIALOG_IN" on dialog --gauge!
     ```
 
-### Pitfall 5: Gamepad Button Mapping Conflict & Dual-Frontend A/B Inversion
+### Pitfall 5: Gamepad Button Mapping Conflict & `ESCDELAY` Lag
 * **Root Cause:**
-  * If `fb0_mirror.c` maps both Button A (`305`) and Button B (`304`) to `\n` (Enter), users cannot back out, cancel menus, or dismiss dialogs without physical keyboard hardware.
-  * Furthermore, different frontends define "Confirm / Cancel" swaps oppositely:
-    * **`playfe` (playOS)**: `swap_ab=false` (Off) means `B = OK`, `A = Back` (Western default). `swap_ab=true` (On) means `A = OK`, `B = Back`.
-    * **EmulationStation (ArkOS)**: Normal means `A = OK`, `B = Back`. `InvertButtons="true"` or `/var/cache/Switch_AB` means `B = OK`, `A = Back`.
-* **Fix (`get_button_mapping`):**
-  1. Dynamically inspect the active frontend configuration:
-     * **Priority 1 (`playfe`)**: Read `/home/ark/.config/playfe/playfe.cfg`. If present, `swap_ab=true` maps `A (305) = OK, B (304) = Cancel`; otherwise `B (304) = OK, A (305) = Cancel`.
-     * **Priority 2 (ArkOS fallback)**: If `playfe.cfg` is absent, check `/home/ark/.emulationstation/es_settings.cfg` (`InvertButtons`) and `/var/cache/Switch_AB`.
-  2. For the Cancel button, inject **`\033\033` (Double ESC)** instead of single ESC (`\033`). In Linux `dialog`, double ESC triggers an immediate abort (exit code 1) without waiting for escape sequence timeouts (`ESCDELAY`).
+  * Relying on a system-wide `/opt/inttools/keys.gptk` (`a = enter, b = esc, x = space, y = space`) causes inconsistent controls across tools and breaks the standard R36H TUI scheme.
+  * Additionally, ncurses `dialog` defaults `ESCDELAY` to `1000` ms, causing a noticeable 1-second freeze whenever the user presses `X`/`Y` (`esc`).
+* **Standard Control Scheme & Fix:**
+  1. Always generate a dedicated per-script `.gptk` file in `/tmp/` (do **not** fall back to `/opt/inttools/keys.gptk`):
+     ```ini
+     up = up
+     down = down
+     left = left
+     right = right
+     a = enter
+     b = enter
+     x = esc
+     y = esc
+     ```
+     * **D-Pad Up / Down:** Select menu item.
+     * **D-Pad Left / Right:** Switch between bottom command buttons (`<Select>` / `<OK>`, `<Exit>` / `<Back>`, `<Yes>` / `<No>`).
+     * **Button A / B (`enter`):** Execute the currently highlighted bottom command button.
+     * **Button X / Y (`esc`):** Back (returns exit code `255` in `dialog`).
+  2. Export `ESCDELAY=10` before calling `dialog` so `X`/`Y` (`esc`) triggers Back immediately without delay.
 
 ### Pitfall 6: Frontend Restart Deadlock (Never Restart playfe or EmulationStation from Menu Scripts)
 * **Root Cause (Parent-Child Deadlock):** When a tool or script is launched from the console's menu (`/roms/ports/` or `/roms/tools/`), it executes as a child process inside the frontend's systemd cgroup (`playfe.service` or `emulationstation.service`).
@@ -184,7 +194,7 @@ When bridging `/dev/fb0` onto the KMSDRM screen via SDL2, four subtle hardware a
 
 ### Pitfall 10: `/dev/tty1` Corruption from External CLI Tools & Redundant Menu Exit
 * **CLI `/dev/tty1` Isolation:** Any CLI utility or background script that may be invoked over SSH while a `dialog` TUI is active on `/dev/tty1` must write only to caller `stdout`, never to `/dev/tty1`, or it will overwrite and corrupt the active TUI screen.
-* **No Redundant `Exit` Menu Row:** When `dialog --menu` already provides `--cancel-label "Exit"` (Button B), do not add a duplicate `"Exit"` item inside the menu list.
+* **No Redundant `Exit` Menu Row:** When `dialog --menu` already provides `--cancel-label "Exit"` (accessible via Left/Right + `A`/`B`, or `X`/`Y` Back), do not add a duplicate `"Exit"` item inside the menu list.
 * **R36H Hardware Input Keycodes:**
   * `GO-Super Gamepad` (`/dev/input/event2`): `SELECT` reports `704` (`BTN_TRIGGER_HAPPY1`), not `314`/`353`.
   * `odroidgo3-keys` (`/dev/input/event3`): `KEY_VOLUMEDOWN = 114`, `KEY_VOLUMEUP = 115`.
@@ -202,10 +212,12 @@ When designing interactive setup wizards and managers:
    * **Single-Config Tool (only 1 setting, e.g. `Screen Off` which only has "Config TimeOut"):**
      * Adjusting this single setting completes the user's intent. Display the summary dialog with `Press A or Enter to exit.` and **`exit 0` directly**.
    * **Multi-Config Tool (offers $\ge 2$ configuration settings):**
-     * Adjusting one setting should display `Press A or Enter to continue.` and **return to the Main Setup Menu**, allowing the user to configure additional settings in the same session without having to re-launch the tool from the frontend.
-     * The user exits when finished by selecting the menu's `Exit` option (or Button `B` / Cancel).
-3. **Cancellation (Button B / Cancel / Back):**
-   * Pressing Cancel/Back in sub-dialogs must always return to the Setup Menu to allow selecting another option.
+     * Adjusting one setting should display `Press A/B or Enter to continue.` and **return to the Main Setup Menu**, allowing the user to configure additional settings in the same session without having to re-launch the tool from the frontend.
+     * The user exits when finished by selecting `<Exit>` with Left/Right and pressing `A`/`B` (immediate exit), or by pressing `X`/`Y` (Back) which prompts for confirmation.
+3. **Back & Exit Confirmation Standard (`X`/`Y` vs `<Exit>`):**
+   * **Main Menu (`X`/`Y` Back -> `RET=255`):** Must show a confirmation dialog (`dialog --defaultno --yesno "\nAre you sure you want to exit?" 7 44`) with `<No>` focused by default (`--defaultno`) to prevent accidental exits. Exit only if `<Yes>` (`0`) is chosen.
+   * **Main Menu (`<Exit>` button + `A`/`B` -> `RET=1`):** Exit immediately (`exit 0`) without extra confirmation.
+   * **Sub-menus / Sub-dialogs (`X`/`Y` Back -> `RET=255` or `<Back>` + `A`/`B` -> `RET=1`):** Always return immediately to the parent menu without exit confirmation.
 
 ---
 
@@ -222,9 +234,9 @@ Both engines are stored centrally in [`setup_ui/`](file:///mnt/d/r36h/tools/setu
 
 ---
 
-## 6. Standard Shell Script Template for Real `dialog` TUI (`fb0_mirror`)
+## 6. Standard Shell Script Template for Real `dialog` TUI (`dialog` + `gptokeyb`)
 
-Copy [`setup_ui/fb0_mirror`](file:///mnt/d/r36h/tools/setup_ui/fb0_mirror) into your tool's subfolder (`app/fb0_mirror` or `daemon/fb0_mirror`) and use this pattern (see [`setup_ui/Demo_Dialog_TUI.sh`](file:///mnt/d/r36h/tools/setup_ui/Demo_Dialog_TUI.sh)):
+Use [`setup_ui/Demo_Dialog_TUI.sh`](../../../setup_ui/Demo_Dialog_TUI.sh) as the central reference template for all native `dialog` + `gptokeyb` TUIs:
 
 ```bash
 #!/bin/bash
@@ -232,54 +244,102 @@ if [ "$(id -u)" -ne 0 ]; then
     exec sudo -E "$0" "$@"
 fi
 
-export SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-MIRROR_BIN="$SCRIPT_DIR/app/fb0_mirror"
-MIRROR_PID=""
+REAL_SCRIPT="$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")"
+SCRIPT_NAME="$(basename "$REAL_SCRIPT")"
 
-cleanup_all() {
-    if [ -n "$MIRROR_PID" ]; then
-        kill -TERM "$MIRROR_PID" 2>/dev/null || true
-        wait "$MIRROR_PID" 2>/dev/null || true
-    fi
-    printf "\033c" > /dev/tty1 2>/dev/null || true
-    killall -CONT FindManager playfe 2>/dev/null || true
-}
-trap cleanup_all EXIT INT TERM
-
-# 1. Freeze FindManager / playfe using killall (never pkill -f)
-killall -STOP FindManager playfe 2>/dev/null || true
-
-# 2. Set readable console font on /dev/tty1 and clear screen
-setfont /usr/share/consolefonts/Lat7-TerminusBold20x10.psf.gz -C /dev/tty1 2>/dev/null || true
-printf "\033c\e[?25l" > /dev/tty1
-
-# 3. Start fb0_mirror in background
-"$MIRROR_BIN" >/dev/null 2>&1 &
-MIRROR_PID=$!
-sleep 0.3
-
-export TERM=linux
-
-# 4. Interactive Menu (--output-fd 3 captures choice while fd 0,1,2 use /dev/tty1)
-CHOICE=$(dialog \
-    --backtitle "My Tool Installer" \
-    --title "Select Action" \
-    --ok-label "OK" \
-    --cancel-label "Exit" \
-    --menu "\nChoose an operation:" 14 54 3 \
-    "1" "Install Tool" \
-    "2" "Uninstall Tool" \
-    "3" "Exit" \
-    --output-fd 3 3>&1 < /dev/tty1 > /dev/tty1 2>/dev/tty1)
-
-# 5. Progress Gauge (stdin is the pipe; only stdout/stderr go to /dev/tty1)
-if [ "$CHOICE" = "1" ]; then
-    (
-        echo "50" ; echo "XXX" ; echo "Installing files..." ; echo "XXX" ; sleep 1
-        echo "100"; echo "XXX" ; echo "Done!" ; echo "XXX" ; sleep 0.5
-    ) | dialog --backtitle "My Tool Installer" --title "Progress" \
-        --gauge "\nPlease wait..." 8 50 0 > /dev/tty1 2>/dev/tty1
+IS_SSH=0
+if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
+    IS_SSH=1
 fi
+
+GPTOKEYB_PID=""
+GPTOKEYB_BIN=""
+CHOICE_TMP="/tmp/my_tool_choice.$$"
+GPTK_CONF="/tmp/my_tool_keys.gptk"
+
+cleanup() {
+    rm -f "$CHOICE_TMP" "$GPTK_CONF" 2>/dev/null || true
+    [ -n "$GPTOKEYB_PID" ] && kill -9 "$GPTOKEYB_PID" 2>/dev/null || true
+    pkill -9 -f "gptokeyb" 2>/dev/null || true
+    killall -9 gptokeyb 2>/dev/null || true
+    if [ "$IS_SSH" -eq 0 ]; then
+        printf "\033c\e[?25h" > /dev/tty1 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT INT TERM HUP
+
+if [ "$IS_SSH" -eq 0 ]; then
+    for cand in "/opt/inttools/gptokeyb" "/usr/local/bin/gptokeyb" "/usr/bin/gptokeyb" "$(command -v gptokeyb 2>/dev/null)"; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            GPTOKEYB_BIN="$cand"
+            break
+        fi
+    done
+
+    if [ -n "$GPTOKEYB_BIN" ]; then
+        chmod 666 /dev/uinput 2>/dev/null || true
+        export SDL_GAMECONTROLLERCONFIG_FILE="/opt/inttools/gamecontrollerdb.txt"
+        pkill -9 -f "gptokeyb" 2>/dev/null || true
+        killall -9 gptokeyb 2>/dev/null || true
+
+        cat << 'EOF' > "$GPTK_CONF"
+up = up
+down = down
+left = left
+right = right
+a = enter
+b = enter
+x = esc
+y = esc
+EOF
+
+        TARGET_NAME="$SCRIPT_NAME"
+        case "$TARGET_NAME" in
+            bash|sh|dash|"") TARGET_NAME="My_Tool.sh" ;;
+        esac
+        "$GPTOKEYB_BIN" -1 "$TARGET_NAME" -c "$GPTK_CONF" >/dev/null 2>&1 &
+        GPTOKEYB_PID=$!
+    fi
+
+    setfont /usr/share/consolefonts/Lat7-TerminusBold20x10.psf.gz -C /dev/tty1 2>/dev/null || \
+    setfont /usr/share/consolefonts/Lat7-Terminus16.psf.gz -C /dev/tty1 2>/dev/null || true
+    printf "\033c\e[?25l" > /dev/tty1 2>/dev/null || true
+
+    DIALOG_IN="/dev/tty1"
+    DIALOG_OUT="/dev/tty1"
+    export TERM=linux
+else
+    DIALOG_IN="/dev/stdin"
+    DIALOG_OUT="/dev/stdout"
+fi
+
+export ESCDELAY=10
+
+while true; do
+    dialog \
+        --backtitle "My Tool" \
+        --title "Main Menu" \
+        --ok-label "Select" \
+        --cancel-label "Exit" \
+        --menu "\nUp/Down: Item | Left/Right: Button | A/B: Run | X/Y: Back" \
+        14 58 4 \
+        "1" "Action One" \
+        "2" "Sub-menu Example" \
+        2> "$CHOICE_TMP" < "$DIALOG_IN" > "$DIALOG_OUT"
+    RET=$?
+    CHOICE=$(cat "$CHOICE_TMP" 2>/dev/null | tr -d ' "\r\n')
+
+    if [ $RET -eq 1 ]; then
+        exit 0
+    elif [ $RET -eq 255 ]; then
+        dialog --backtitle "My Tool" --title "Confirm Exit" \
+            --defaultno --yesno "\nAre you sure you want to exit?" 7 44 \
+            < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+        [ $? -eq 0 ] && exit 0
+        continue
+    fi
+    # Handle CHOICE...
+done
 ```
 
 ---

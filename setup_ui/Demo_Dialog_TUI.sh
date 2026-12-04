@@ -1,106 +1,195 @@
 #!/bin/bash
 # ==============================================================================
-# Tool: Real Linux ncurses `dialog` TUI inside playOS Terminal (via fb0_mirror)
-# Description: Demonstrates running genuine /usr/bin/dialog (ncurses TUI) on
-#              /dev/tty1 while fb0_mirror streams /dev/fb0 onto the KMSDRM
-#              display and bridges R36H gamepad inputs via TIOCSTI.
+# Template: Standard Native Linux `dialog` + `gptokeyb` TUI (R36H / playOS / ArkOS)
+# Controls:
+#   - D-Pad Up/Down    : Select menu item
+#   - D-Pad Left/Right : Select bottom command button
+#   - Button A / B     : Execute currently selected bottom command button
+#   - Button X / Y     : Back (Main Menu prompts Confirm before Exit; Sub-menu returns)
+# UI Language: 100% Pure ASCII English (Console Font Invariant)
 # ==============================================================================
 
 if [ "$(id -u)" -ne 0 ]; then
     exec sudo -E "$0" "$@"
 fi
 
-export SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-if [ -f "$SCRIPT_DIR/fb0_mirror.c" ] && [ "$SCRIPT_DIR/fb0_mirror.c" -nt "$SCRIPT_DIR/fb0_mirror" ]; then
-    gcc -O2 "$SCRIPT_DIR/fb0_mirror.c" -lSDL2 -o "$SCRIPT_DIR/fb0_mirror" 2>/dev/null || true
-    chmod 755 "$SCRIPT_DIR/fb0_mirror" 2>/dev/null || true
-elif [ -f "$SCRIPT_DIR/setup_ui/fb0_mirror.c" ] && [ "$SCRIPT_DIR/setup_ui/fb0_mirror.c" -nt "$SCRIPT_DIR/setup_ui/fb0_mirror" ]; then
-    gcc -O2 "$SCRIPT_DIR/setup_ui/fb0_mirror.c" -lSDL2 -o "$SCRIPT_DIR/setup_ui/fb0_mirror" 2>/dev/null || true
-    chmod 755 "$SCRIPT_DIR/setup_ui/fb0_mirror" 2>/dev/null || true
+REAL_SCRIPT="$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")"
+SCRIPT_NAME="$(basename "$REAL_SCRIPT")"
+
+# ------------------------------------------------------------------------------
+# 1. Environment Detection & Gamepad Input Setup (Native /dev/tty1 + gptokeyb)
+# ------------------------------------------------------------------------------
+IS_SSH=0
+if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
+    IS_SSH=1
 fi
 
-if [ -x "$SCRIPT_DIR/fb0_mirror" ]; then
-    MIRROR_BIN="$SCRIPT_DIR/fb0_mirror"
-elif [ -x "$SCRIPT_DIR/setup_ui/fb0_mirror" ]; then
-    MIRROR_BIN="$SCRIPT_DIR/setup_ui/fb0_mirror"
-elif [ -x "/roms/tools/setup_ui/fb0_mirror" ]; then
-    MIRROR_BIN="/roms/tools/setup_ui/fb0_mirror"
-elif [ -x "$SCRIPT_DIR/xp_setup_ui/fb0_mirror" ]; then
-    MIRROR_BIN="$SCRIPT_DIR/xp_setup_ui/fb0_mirror"
-elif [ -x "/roms/tools/xp_setup_ui/fb0_mirror" ]; then
-    MIRROR_BIN="/roms/tools/xp_setup_ui/fb0_mirror"
+GPTOKEYB_PID=""
+GPTOKEYB_BIN=""
+CHOICE_TMP="/tmp/demo_dialog_choice.$$"
+GPTK_CONF="/tmp/demo_dialog_keys.gptk"
+
+cleanup() {
+    rm -f "$CHOICE_TMP" "$GPTK_CONF" 2>/dev/null || true
+    if [ -n "$GPTOKEYB_PID" ]; then
+        kill -9 "$GPTOKEYB_PID" 2>/dev/null || true
+    fi
+    pkill -9 -f "gptokeyb" 2>/dev/null || true
+    killall -9 gptokeyb 2>/dev/null || true
+
+    if [ "$IS_SSH" -eq 0 ]; then
+        printf "\033c\e[?25h" > /dev/tty1 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT INT TERM HUP
+
+if [ "$IS_SSH" -eq 0 ]; then
+    for cand in "/opt/inttools/gptokeyb" "/usr/local/bin/gptokeyb" "/usr/bin/gptokeyb" "$(command -v gptokeyb 2>/dev/null)"; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            GPTOKEYB_BIN="$cand"
+            break
+        fi
+    done
+
+    if [ -n "$GPTOKEYB_BIN" ]; then
+        chmod 666 /dev/uinput 2>/dev/null || true
+        export SDL_GAMECONTROLLERCONFIG_FILE="/opt/inttools/gamecontrollerdb.txt"
+        pkill -9 -f "gptokeyb" 2>/dev/null || true
+        killall -9 gptokeyb 2>/dev/null || true
+        sleep 0.1
+
+        # Standard R36H TUI keymap: D-Pad + A/B (Execute) + X/Y (Back)
+        cat << 'EOF' > "$GPTK_CONF"
+up = up
+down = down
+left = left
+right = right
+a = enter
+b = enter
+x = esc
+y = esc
+EOF
+
+        TARGET_NAME="$SCRIPT_NAME"
+        case "$TARGET_NAME" in
+            bash|sh|dash|"") TARGET_NAME="Demo_Dialog_TUI.sh" ;;
+        esac
+
+        "$GPTOKEYB_BIN" -1 "$TARGET_NAME" -c "$GPTK_CONF" >/dev/null 2>&1 &
+        GPTOKEYB_PID=$!
+    fi
+
+    setfont /usr/share/consolefonts/Lat7-TerminusBold20x10.psf.gz -C /dev/tty1 2>/dev/null || \
+    setfont /usr/share/consolefonts/Lat7-Terminus16.psf.gz -C /dev/tty1 2>/dev/null || true
+    printf "\033c\e[?25l" > /dev/tty1 2>/dev/null || true
+
+    DIALOG_IN="/dev/tty1"
+    DIALOG_OUT="/dev/tty1"
+    export TERM=linux
 else
-    echo "[!] Error: fb0_mirror binary not found."
+    DIALOG_IN="/dev/stdin"
+    DIALOG_OUT="/dev/stdout"
+fi
+
+# Eliminate ncurses 1000ms ESC delay so X/Y (Back) responds immediately
+export ESCDELAY=10
+
+if ! command -v dialog >/dev/null 2>&1; then
+    echo "[!] Error: 'dialog' package is not installed."
     exit 1
 fi
 
-MIRROR_PID=""
+# ------------------------------------------------------------------------------
+# 2. Sub-Menu Example (X/Y or <Back> returns directly without exit confirm)
+# ------------------------------------------------------------------------------
+show_submenu() {
+    local sub_default="1"
+    while true; do
+        dialog \
+            --backtitle "R36H TUI Standard Template" \
+            --title "Sub-Menu" \
+            --default-item "$sub_default" \
+            --ok-label "Apply" \
+            --cancel-label "Back" \
+            --menu "\nUp/Down: Option | Left/Right: Button\nA/B: Execute    | X/Y: Back to Main" \
+            14 58 3 \
+            "1" "Option A (Sample Action)" \
+            "2" "Option B (Progress Gauge)" \
+            2> "$CHOICE_TMP" < "$DIALOG_IN" > "$DIALOG_OUT"
+        local ret=$?
+        local sub_choice
+        sub_choice=$(cat "$CHOICE_TMP" 2>/dev/null | tr -d ' "\r\n')
 
-cleanup_all() {
-    if [ -n "$MIRROR_PID" ]; then
-        kill -TERM "$MIRROR_PID" 2>/dev/null || true
-        wait "$MIRROR_PID" 2>/dev/null || true
-    fi
-    printf "\033c" > /dev/tty1 2>/dev/null || true
-    killall -CONT FindManager playfe 2>/dev/null || true
+        # RET=1 (<Back> + A/B) or RET=255 (X/Y Back) -> return to Main Menu
+        if [ $ret -ne 0 ]; then
+            return 0
+        fi
+
+        sub_default="$sub_choice"
+        case "$sub_choice" in
+            "1")
+                dialog --backtitle "R36H TUI Standard Template" --title "Done" \
+                    --ok-label "OK" \
+                    --msgbox "\nOption A applied!\n\nPress A/B or Enter to continue." \
+                    9 48 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+                ;;
+            "2")
+                (
+                    echo "25" ; echo "XXX" ; echo "Preparing..." ; echo "XXX" ; sleep 0.4
+                    echo "65" ; echo "XXX" ; echo "Working..."   ; echo "XXX" ; sleep 0.4
+                    echo "100"; echo "XXX" ; echo "Complete!"  ; echo "XXX" ; sleep 0.3
+                ) | dialog --backtitle "R36H TUI Standard Template" --title "Progress" \
+                    --gauge "\nPlease wait..." 8 50 0 > "$DIALOG_OUT" 2>/dev/null
+                ;;
+        esac
+    done
 }
-trap cleanup_all EXIT INT TERM
 
-# 1. Freeze FindManager / playfe so they stop flipping their GLES2 buffer
-killall -STOP FindManager playfe 2>/dev/null || true
-
-# 2. Configure readable console font on /dev/tty1
-setfont /usr/share/consolefonts/Lat7-TerminusBold20x10.psf.gz -C /dev/tty1 2>/dev/null || \
-setfont /usr/share/consolefonts/Lat7-Terminus16.psf.gz -C /dev/tty1 2>/dev/null || true
-printf "\033c\e[?25l" > /dev/tty1
-
-# 3. Launch fb0_mirror in the background (streams /dev/fb0 -> KMSDRM & bridges gamepad -> /dev/tty1)
-"$MIRROR_BIN" >/dev/null 2>&1 &
-MIRROR_PID=$!
-sleep 0.3
-
-export TERM=linux
-
-# 4. Run genuine ncurses `dialog` on /dev/tty1!
-CHOICE=$(dialog \
-    --backtitle "Real Linux ncurses TUI (dialog + fb0_mirror)" \
-    --title "Step 1: Select Action" \
-    --ok-label "OK" \
-    --cancel-label "Exit" \
-    --menu "\nUse D-Pad UP/DOWN to choose an option,\nLEFT/RIGHT to switch buttons, and A/B to confirm:" \
-    15 56 4 \
-    "1" "Install / Configure Service" \
-    "2" "Check System Status" \
-    "3" "Test Progress Gauge Bar" \
-    "4" "Quit without changes" \
-    --output-fd 3 3>&1 < /dev/tty1 > /dev/tty1 2>/dev/tty1)
-
-RET=$?
-
-if [ $RET -eq 0 ] && [ "$CHOICE" != "4" ]; then
-    (
-        echo "25" ; echo "XXX" ; echo "Preparing system environment..." ; echo "XXX" ; sleep 0.6
-        echo "60" ; echo "XXX" ; echo "Applying Option $CHOICE..." ; echo "XXX" ; sleep 0.6
-        echo "100"; echo "XXX" ; echo "Completed!" ; echo "XXX" ; sleep 0.5
-    ) | dialog \
-        --backtitle "Real Linux ncurses TUI (dialog + fb0_mirror)" \
-        --title "Progress" \
-        --gauge "\nExecuting selected operation..." 9 52 0 \
-        > /dev/tty1 2>/dev/tty1
-
+# ------------------------------------------------------------------------------
+# 3. Main Menu Loop
+# ------------------------------------------------------------------------------
+MAIN_DEFAULT="1"
+while true; do
     dialog \
-        --backtitle "Real Linux ncurses TUI (dialog + fb0_mirror)" \
-        --title "Complete" \
-        --msgbox "\nOperation ($CHOICE) finished successfully!\n\nPress A or B on < OK > to return to playOS." \
-        10 52 < /dev/tty1 > /dev/tty1 2>/dev/tty1
+        --backtitle "R36H TUI Standard Template" \
+        --title "Main Menu" \
+        --default-item "$MAIN_DEFAULT" \
+        --ok-label "Select" \
+        --cancel-label "Exit" \
+        --menu "\nUp/Down: Item   | Left/Right: Button\nA/B: Execute    | X/Y: Back" \
+        14 58 3 \
+        "1" "Open Sub-Menu Example" \
+        "2" "Show Info Message" \
+        2> "$CHOICE_TMP" < "$DIALOG_IN" > "$DIALOG_OUT"
+    RET=$?
+    CHOICE=$(cat "$CHOICE_TMP" 2>/dev/null | tr -d ' "\r\n')
 
-    echo "=========================================================="
-    echo "  [OK] Real ncurses dialog completed! Selected option: $CHOICE"
-    echo "=========================================================="
-else
-    echo "=========================================================="
-    echo "  [i] Exited ncurses dialog without changes."
-    echo "=========================================================="
-fi
+    if [ $RET -eq 1 ]; then
+        # User selected <Exit> with Left/Right and pressed A/B -> exit immediately
+        exit 0
+    elif [ $RET -eq 255 ]; then
+        # User pressed X/Y (Back) on Main Menu -> confirm before exit (default No)
+        dialog --backtitle "R36H TUI Standard Template" --title "Confirm Exit" \
+            --defaultno --yesno "\nAre you sure you want to exit?" 7 44 \
+            < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+        if [ $? -eq 0 ]; then
+            exit 0
+        fi
+        continue
+    elif [ $RET -ne 0 ]; then
+        continue
+    fi
 
-exit 0
+    MAIN_DEFAULT="$CHOICE"
+    case "$CHOICE" in
+        "1")
+            show_submenu
+            ;;
+        "2")
+            dialog --backtitle "R36H TUI Standard Template" --title "Info" \
+                --ok-label "OK" \
+                --msgbox "\nHello from R36H standard TUI!\n\nPress A/B or Enter to continue." \
+                9 48 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+            ;;
+    esac
+done
