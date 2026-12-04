@@ -21,7 +21,7 @@ Screenshot Suite & Hotkey Daemon for R36H (playOS / ArkOS / ARM64)
 3. เอฟเฟกต์ชัตเตอร์กล้อง (Camera Flash Effect) & Cooldown:
    - กะพริบแสงหน้าจอชั่วขณะ (~80 ms) หลังเซฟภาพสำเร็จ
    - มี Cooldown 1.2 วินาที ป้องกันการกดลั่นซ้ำ
-   - บันทึกไฟล์ที่ /roms/screenshots/screenshot_YYYYMMDD_HHMMSS.png (สิทธิ์ ark:ark)
+   - บันทึกไฟล์ที่ /roms/00_screenshots/screenshot_YYYYMMDD_HHMMSS.png (สิทธิ์ ark:ark)
 
 4. All-in-One TUI Manager (Screenshot_Setup.sh):
    - จัดการติดตั้ง, เริ่ม/หยุด/รีสตาร์ต Daemon, ดูสถานะ/ภาพล่าสุด และถอนการติดตั้ง

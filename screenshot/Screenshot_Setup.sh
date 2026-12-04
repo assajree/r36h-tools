@@ -21,7 +21,7 @@ SERVICE_DST="/etc/systemd/system/${SERVICE_NAME}"
 APP_DIR="/opt/screenshot"
 BIN_DIR="/usr/local/bin"
 CLI_DST="${BIN_DIR}/screenshot"
-SAVE_DIR="/roms/screenshots"
+SAVE_DIR="/roms/00_screenshots"
 
 # ------------------------------------------------------------------------------
 # Environment Detection & Gamepad Input Setup (Native /dev/tty1 + gptokeyb)
@@ -149,7 +149,7 @@ do_install() {
     fi
 
     (
-        echo "15" ; echo "XXX" ; echo "Preparing /opt/screenshot and /roms/screenshots..." ; echo "XXX"
+        echo "15" ; echo "XXX" ; echo "Preparing /opt/screenshot and /roms/00_screenshots..." ; echo "XXX"
         mkdir -p "$APP_DIR" "$SAVE_DIR" "$BIN_DIR"
         chown -R ark:ark "$SAVE_DIR" 2>/dev/null || true
         sleep 0.2

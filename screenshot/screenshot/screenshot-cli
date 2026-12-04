@@ -26,7 +26,7 @@ flash_shutter() {
 }
 
 DELAY=${1:-0}
-SAVE_DIR="/roms/screenshots"
+SAVE_DIR="/roms/00_screenshots"
 mkdir -p "$SAVE_DIR"
 
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")

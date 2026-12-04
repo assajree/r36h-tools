@@ -5,7 +5,7 @@ Screenshot Hotkey Daemon for R36H (playOS / ArkOS)
 Monitors input devices (/dev/input/event*) for the Volume Up + Volume Down combination.
 When triggered:
 - Captures active DRM/KMS display via drm_snap (VBlank-synced, tear-free)
-- Saves to /roms/screenshots/screenshot_YYYYMMDD_HHMMSS.png
+- Saves to /roms/00_screenshots/screenshot_YYYYMMDD_HHMMSS.png
 - Triggers Camera Shutter flash effect (brief LCD backlight dip ~80ms)
 - Latches per-press (1 capture per press until at least one key is released)
 - Applies debounce cooldown (1.2s)
@@ -19,7 +19,7 @@ import select
 import signal
 import subprocess
 
-SAVE_DIR = "/roms/screenshots"
+SAVE_DIR = "/roms/00_screenshots"
 COOLDOWN_SECONDS = 1.2
 EV_KEY = 1
 
