@@ -1,4 +1,11 @@
-# NCURSES_TUI_GUIDE.md — Running Genuine Linux ncurses TUI (`dialog` / `whiptail`) on R36H (playOS 4.0)
+---
+name: r36h-tui-fb0-mirror
+description: >-
+  Use when building interactive native Linux dialog/whiptail TUIs on /dev/tty1
+  with gptokeyb on R36H (fb0_mirror is deprecated).
+---
+
+# .agents/skills/r36h-tui-fb0-mirror/SKILL.md — Running Genuine Linux ncurses TUI (`dialog` / `whiptail`) on R36H (playOS 4.0)
 
 > [!CAUTION] DEPRECATION NOTICE: `fb0_mirror` is DEPRECATED
 > **Do NOT use, compile, or bundle `fb0_mirror` in tool suites.**
@@ -204,9 +211,9 @@ When designing interactive setup wizards and managers:
 
 ## 5. When to Use `setup_ui` vs. `fb0_mirror` + `dialog`
 
-Both engines are stored centrally in [`setup_ui/`](file:///d:/me/r36h/tools/setup_ui/):
+Both engines are stored centrally in [`setup_ui/`](file:///mnt/d/r36h/tools/setup_ui/):
 
-| Feature / Criteria | `setup_ui` ([`setup_ui.c`](file:///d:/me/r36h/tools/setup_ui/setup_ui.c)) | `fb0_mirror` ([`fb0_mirror.c`](file:///d:/me/r36h/tools/setup_ui/fb0_mirror.c)) + Linux `dialog` |
+| Feature / Criteria | `setup_ui` ([`setup_ui.c`](file:///mnt/d/r36h/tools/setup_ui/setup_ui.c)) | `fb0_mirror` ([`fb0_mirror.c`](file:///mnt/d/r36h/tools/setup_ui/fb0_mirror.c)) + Linux `dialog` |
 | :--- | :--- | :--- |
 | **Rendering Method** | Direct SDL2 KMSDRM vector/bitmap renderer (renders an ncurses-style 3D dialog box natively) | Kernel `fbcon` renders genuine `/usr/bin/dialog` into `/dev/fb0` → streamed to KMSDRM via SDL2 |
 | **Configuration Style** | Declarative INI/Block text via `stdin` (`[page]`, `[progress]`, `option = ...`) | Standard Bash `dialog` commands (`dialog --menu`, `--yesno`, `--gauge`, `--msgbox`) |
@@ -217,7 +224,7 @@ Both engines are stored centrally in [`setup_ui/`](file:///d:/me/r36h/tools/setu
 
 ## 6. Standard Shell Script Template for Real `dialog` TUI (`fb0_mirror`)
 
-Copy [`setup_ui/fb0_mirror`](file:///d:/me/r36h/tools/setup_ui/fb0_mirror) into your tool's subfolder (`app/fb0_mirror` or `daemon/fb0_mirror`) and use this pattern (see [`setup_ui/Demo_Dialog_TUI.sh`](file:///d:/me/r36h/tools/setup_ui/Demo_Dialog_TUI.sh)):
+Copy [`setup_ui/fb0_mirror`](file:///mnt/d/r36h/tools/setup_ui/fb0_mirror) into your tool's subfolder (`app/fb0_mirror` or `daemon/fb0_mirror`) and use this pattern (see [`setup_ui/Demo_Dialog_TUI.sh`](file:///mnt/d/r36h/tools/setup_ui/Demo_Dialog_TUI.sh)):
 
 ```bash
 #!/bin/bash

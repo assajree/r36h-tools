@@ -1,3 +1,10 @@
+---
+trigger: model_decision
+description: >-
+  Realtek USB Wi-Fi (8188eu.ko, rtl8188eufw.bin, cold-boot stall recovery)
+  architecture and quirks. Apply when modifying or debugging Wi-Fi drivers.
+---
+
 # WIFI_HARDWARE_GUIDE.md - R36H Realtek Wi-Fi Driver & Hardware Architecture Guide
 
 Technical reference and hardware architecture guide for USB Wi-Fi dongles (specifically Realtek RTL8188EU / Mercusys MW150US) on the **R36H Handheld Gaming Console** running **playOS** (Linux Kernel `4.4.189` / ARM64).

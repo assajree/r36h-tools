@@ -1,3 +1,10 @@
+---
+trigger: model_decision
+description: >-
+  R36H Power/Status LED hardware architecture (gpio77, 2-state blue/red,
+  batt_led.service persistence). Apply when modifying or debugging LED tools.
+---
+
 # LED_HARDWARE_GUIDE.md - R36H Status & Power LED Architecture Guide
 
 คู่มือและองค์ความรู้เชิงลึก (Knowledge Base) เกี่ยวกับสถาปัตยกรรมฮาร์ดแวร์ วงจรไฟฟ้า และการควบคุมหลอดไฟสถานะ (Power / Status Indicator LED) บนเครื่องเล่นเกมพกพา **R36H** (`HL-R36H-V20`) ภายใต้ระบบปฏิบัติการ **playOS 4.0** (Linux Kernel `4.4.189`)

@@ -1,4 +1,12 @@
-# ARCHETYPES.md - Standard Tool Archetypes & PortMaster Directory Layouts
+---
+name: r36h-tool-archetypes
+description: >-
+  Use when creating or restructuring an R36H tool under /roms/ports/ or /roms/tools/
+  (Archetype 1 Service, Archetype 2 Daemon, or Archetype 3 One-Shot) to follow
+  standard flat layouts, exit lifecycle, and playfe integration.
+---
+
+# .agents/skills/r36h-tool-archetypes/SKILL.md - Standard Tool Archetypes & PortMaster Directory Layouts
 
 This document defines the standardized directory structures, lifecycle contracts, and EmulationStation / `playfe` integration models for all tools developed in the **playOS Tools Suite** on the **R36H Handheld Gaming Console**.
 
