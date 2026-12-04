@@ -9,11 +9,11 @@ This workspace is a **Swiss Army Knife / Multi-Tool Suite** of standalone, offli
 * **Device / SoC:** R36H Handheld (`HL-R36H-V20`) — Rockchip RK3326 (ARM64 / aarch64)
 * **OS / Kernel:** playOS 4.0 (Linux `4.4.189`), Display Console: `/dev/tty1`
 * **SSH Access:**
-  * **Hostnames / Fallback IP:** Try mDNS `playos.local` (playOS default) / `svvv.local` (dArkOS) first; if unreachable, fall back to fixed IP `192.168.1.47`. Only ask the user for a manual IP if both fail.
+  * **Hostnames / Fallback IP:** Try fixed IP `192.168.1.47` first; if unreachable, fall back to mDNS `playos.local` (playOS default) / `svvv.local` (dArkOS). Only ask the user for a manual IP if both fail.
   * **Auth:** Port `22`, User `ark`, Pass `ark` (`PermitRootLogin prohibit-password` — escalate via `sudo`).
 * **Runtimes:** Bash (`/bin/bash`), Python `3.13.5` (`/usr/bin/python3`), pip `25.1.1`
 * **Ports:** `22` (SSH), `80` (Web File Manager, noauth), `7681` (Web Terminal `ttyd`)
-* **Paths:** `/roms/`, `/roms/ports/` (Primary menu target), `/roms/tools/` (Secondary menu target), `/usr/local/bin/`, `/lib/modules/4.4.189/`, `/lib/firmware/rtlwifi/`
+* **Paths:** `/roms/`, `/roms/tools/` (Primary tools menu target), `/roms/ports/` (Games/Ports + `Tools_Menu.sh` bootstrapper), `/usr/local/bin/`, `/lib/modules/4.4.189/`, `/lib/firmware/rtlwifi/`
 
 ---
 
@@ -42,16 +42,17 @@ Keep `AGENTS.md` focused on core rules. Deep specs, hardware quirks, and step-by
    fi
    ```
 3. **Standard Archetypes & Flat Side-by-Side Layout:**
-   * All tools **MUST** follow [`.agents/skills/r36h-tool-archetypes/SKILL.md`](.agents/skills/r36h-tool-archetypes/SKILL.md): `/roms/ports/` is the primary target (enabled by default; shallow scan), with `/roms/tools/` compatibility.
+   * All tools **MUST** follow [`.agents/skills/r36h-tool-archetypes/SKILL.md`](.agents/skills/r36h-tool-archetypes/SKILL.md): **`/roms/tools/` is the primary deploy target** for all utility tools so they do not mix with games in `/roms/ports/` (only `Tools_Menu.sh` lives in `/roms/ports/` to enable/disable the `TOOLS` tab).
    * Keep internal subfolders **strictly lowercase, 1-level flat** (`<toolname>/`, no nested `app/` or `daemon/`), sitting side-by-side with the single user-facing launcher (`<ToolName>.sh` or `<ToolName>_Setup.sh`) and `images/<ToolName>-thumb.png` (`512x512` PNG).
 4. **Action Completion & Exit Lifecycle:**
    * **Install (Services/Daemons):** One-shot — immediately start the service (`systemctl start`), display summary (`Press A or Enter to exit.`), and `exit 0`.
    * **Uninstall:** One-shot — stop/disable service, remove units/binaries, show confirmation, and `exit 0`.
    * **Single-Config Tools:** Show summary (`Press A or Enter to exit.`) and `exit 0`.
-   * **Instant-Feedback Toggle Tools (e.g., `Set_LED.sh`):** Apply the change immediately and refresh back to the Main Menu without a blocking `msgbox` so the user can see/compare hardware state live and exit manually via `< Exit >` / Button `B`.
-   * **Multi-Config Tools ($\ge 2$ settings):** Show `Press A or Enter to continue.` and return to the Main Setup Menu; exit via Cancel/Button B.
+   * **Instant-Feedback Toggle Tools (e.g., `Set_LED.sh`):** Apply the change immediately and refresh back to the Main Menu without a blocking `msgbox` so the user can see/compare hardware state live and exit manually via `< Exit >` + `A`/`B` (or `X`/`Y` with confirmation).
+   * **Multi-Config Tools ($\ge 2$ settings):** Show `Press A/B or Enter to continue.` and return to the Main Setup Menu; exit via `< Exit >` + `A`/`B` or `X`/`Y` (Back with confirmation).
 5. **TUI Standard & Deprecation of `fb0_mirror`:**
-   * Default interactive TUI standard: **native Linux `dialog` on `/dev/tty1` + `gptokeyb`** (`/opt/inttools/gptokeyb` or `/usr/bin/gptokeyb`; see [`.agents/skills/r36h-tui-fb0-mirror/SKILL.md`](.agents/skills/r36h-tui-fb0-mirror/SKILL.md)). Do **NOT** use, bundle, or compile `fb0_mirror`.
+   * Default interactive TUI standard: **native Linux `dialog` on `/dev/tty1` + `gptokeyb`** (`/opt/inttools/gptokeyb` or `/usr/bin/gptokeyb`; see [`.agents/skills/r36h-tui-fb0-mirror/SKILL.md`](.agents/skills/r36h-tui-fb0-mirror/SKILL.md) and [`setup_ui/Demo_Dialog_TUI.sh`](setup_ui/Demo_Dialog_TUI.sh)). Do **NOT** use, bundle, or compile `fb0_mirror`.
+   * **Standard TUI Controls:** `D-Pad Up/Down` = select menu item, `D-Pad Left/Right` = select bottom button, `A`/`B` (`enter`) = execute selected bottom button, `X`/`Y` (`esc`) = Back (with `--defaultno --yesno` confirm-before-exit when pressed on the Main Menu).
    * Use [`setup_ui/`](setup_ui/) **only** when explicitly requested for a custom SDL2 KMSDRM wizard; keep all `.c` sources in `setup_ui/` and copy only the compiled ARM64 binary.
 
 ---

@@ -18,14 +18,16 @@ All tools developed or maintained in this workspace **MUST** adhere strictly to 
 
 All user-facing tools must follow these core standards:
 
-1. **Dual-Target Support (`/roms/ports/` as Primary Target):**
-   * **Primary Target (`/roms/ports/`):** The `PORTS` menu is enabled by default on all handheld distributions (`playOS`, `dArkOS`, and `ArkOS`). In contrast, the `TOOLS` tab (`/roms/tools/`) is disabled by default in stock `playOS 4.0`. Therefore, **`/roms/ports/` is the primary, zero-setup target for all tools.**
-   * **Shallow Scan in Ports:** In `playOS 4.0` (`playfe`), the `ports` system performs a **Shallow Scan** (only files directly in `/roms/ports/*.sh` are scanned; internal subdirectories like `/roms/ports/<tool_name>/*.sh` are ignored).
+1. **Primary Target (`/roms/tools/`) & Separation from Games (`/roms/ports/`):**
+   * **Primary Target (`/roms/tools/`):** Deploy all utility tools to **`/roms/tools/`** (with cover art in `/roms/tools/images/`) so tools stay cleanly separated from games in `/roms/ports/`.
+   * **Bootstrapper Exception (`/roms/ports/Tools_Menu.sh`):** Only `Tools_Menu.sh` (which enables/disables the `TOOLS` tab in `es_systems.cfg`) lives in `/roms/ports/` so users can always re-enable `TOOLS` from the console if disabled.
+   * **Shallow Scan & Stem-Matching:** In `playOS 4.0` (`playfe`), keep internal data folders flat and stem-matched so internal files never leak into `/roms/tools/`.
 
 2. **Side-by-Side Packaging Architecture:**
    * The user-facing launcher script (e.g., `<Tool>.sh` or `<Tool>_Setup.sh`) sits directly in `/roms/ports/`, side-by-side with its dedicated internal data subfolder (`<tool_name>/`).
    * **Strict Lowercase Subfolders:** Data directory names **MUST be strictly lowercase alphanumeric** (e.g. `webfilemanager/`, `webterminal/`, `powerbutton/`, `screenoff/`). This eliminates cross-platform case-sensitivity bugs on FAT32/exFAT/ext4 filesystems and guarantees matching with the frontend's stem-matching auto-hide rules.
    * **Flat 1-Level Subfolder Hierarchy (PortMaster Standard):** Internal data subfolders must be flat. **Do NOT create nested `app/` or `daemon/` subfolders.** Core binaries, systemd units, configuration files, and assets reside directly inside `<tool_name>/`.
+   * **Single-File Standalone Tools (Zero Subfolder):** If a tool is a self-contained `.sh` script with no external binaries, daemons, or assets, **do NOT create an empty or redundant `<toolname>/` subfolder** — place only `<ToolName>.sh` and `images/<ToolName>-thumb.png` at the root.
 
 3. **Pre-Packaged Cover Art & Minimal Visual Standard (`images/`):**
    * **Standard Resolution & Aspect Ratio:**
@@ -38,6 +40,7 @@ All user-facing tools must follow these core standards:
    * **Storage Locations:**
      * Root destination: `images/<Tool>-thumb.png` (or `<Tool>.png`) in `/roms/ports/images/` or `/roms/tools/images/`.
      * Package backup: `<tool_name>/images/<Tool>-thumb.png`.
+   * **playOS Built-in System Icons:** For tools representing a built-in playOS system category, the official icon at `/opt/gamestore/assets/systems/<name>.png` (e.g., `tools.png`, `960x640` RGBA) may be reused directly as `<ToolName>-thumb.png` if desired.
 
 4. **All-in-One TUI Manager Standard:**
    * User-facing tools use an interactive ncurses `dialog` TUI manager operating over `/dev/tty1` with `gptokeyb` gamepad bindings.
@@ -60,8 +63,8 @@ All user-facing tools must follow these core standards:
 | :--- | :--- | :--- | :--- | :--- |
 | **Archetype 1: On-Demand Service** | `<service_name>/` (Flat) | On-demand Start / Stop + Auto-Start toggle | `<Tool>.sh` (Single All-in-One TUI) | `WebFileManager`, `web_terminal` |
 | **Archetype 2: Background Daemon** | `<daemon_name>/` (Flat) | Always-on systemd service (Boot autostart) | `<Tool>_Setup.sh` (Unified TUI Manager) | `power_button`, `screen_off` |
-| **Archetype 3: One-Shot Interactive** | `<tool_name>/` (Flat) | Single-run runner, returns to UI | `<Tool>.sh` (Runner) + `<Tool>_Setup.sh` (Config) | `screenshot`, `speedtest`, `screen_off` |
-| **Archetype 4: System Configuration** | *(None - flat)* | One-time setup/uninstall, no menu | CLI / SSH only (No frontend launcher) | `quick_tools`, `tools_menu`, `mercusys_wifi` |
+| **Archetype 3: One-Shot Interactive** | `<tool_name>/` (Flat) or *(None)* | Single-run runner, returns to UI | `<Tool>.sh` (Runner) + `<Tool>_Setup.sh` (Config) | `screenshot`, `speedtest`, `screen_off`, `Tools_Menu.sh` |
+| **Archetype 4: System Configuration** | *(None - flat)* | One-time setup/uninstall, no menu | CLI / SSH only (No frontend launcher) | `quick_tools`, `mercusys_wifi` |
 
 ---
 

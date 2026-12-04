@@ -10,7 +10,7 @@ description: >-
 ## Execution Policy (On-Demand Only)
 * **Do NOT** automatically connect to the physical R36H or run SSH/SFTP deployment cycles on every code edit.
 * Perform live hardware testing **ONLY** when the user explicitly instructs to test/deploy.
-* **Host / IP Fallback Order:** Try mDNS `playos.local` (or `svvv.local` on dArkOS) first; if unreachable, fall back to fixed Wi-Fi IP `192.168.1.47` (`wlan0` MAC `90:de:80:54:14:3c`, profile `hi93-B-5G`). **Always ask the user** for a manual IP only if both mDNS and `192.168.1.47` fail (or if the user explicitly provides another IP).
+* **Host / IP Fallback Order:** Try fixed Wi-Fi IP `192.168.1.47` (`wlan0` MAC `90:de:80:54:14:3c`, profile `hi93-B-5G`) first; if unreachable, fall back to mDNS `playos.local` (or `svvv.local` on dArkOS). **Always ask the user** for a manual IP only if both `192.168.1.47` and mDNS fail (or if the user explicitly provides another IP).
 * **Auth & Network Stack:** Port `22`, user `ark`, password `ark` (passwordless `sudo -n` enabled). Direct root SSH login is disabled (`PermitRootLogin prohibit-password`); escalate via `sudo`. Network is managed by `NetworkManager` (`nmcli`).
 
 ## Remote SSH Execution & Safe Network Cutover (Windows -> R36H)

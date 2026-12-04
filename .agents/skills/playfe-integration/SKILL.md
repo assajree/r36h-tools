@@ -195,8 +195,9 @@ sh -c "( sudo bash '/roms/tools/My_Tool.sh' ) >> '/home/ark/.config/playfe/last_
 
 ## 6. แนวทางการแบ่งหน้าที่สำหรับแต่ละประเภทเครื่องมือ
 
-1. **เปิดหมวดหมู่ `TOOLS` ด้วย `tools_menu` ([`tools_menu/Install_Tools_Menu.sh`](file:///mnt/d/r36h/tools/tools_menu/Install_Tools_Menu.sh)):**
-   * เพิ่มบล็อก `<name>tools</name>` ลงใน `/etc/emulationstation/es_systems.cfg`, สร้างโฟลเดอร์ `/roms/tools/images/`, ซ่อนไฟล์ `.sh` ในโฟลเดอร์ `tools_menu/` ของตัวเองใน `gamelist.xml` และสั่ง `systemctl restart playfe.service`
+1. **เปิด/ปิดหมวดหมู่ `TOOLS` ด้วย [`Tools_Menu.sh`](../../Tools_Menu.sh) (วางใน `/roms/ports/`):**
+   * เพิ่มหรือลบบล็อก `<name>tools</name>` ใน `/etc/emulationstation/es_systems.cfg` และสร้าง `/roms/tools/images/`
+   * **ห้ามสั่ง `systemctl restart playfe.service`** จากในสคริปต์ (เพื่อป้องกัน cgroup deadlock 90 วินาทีตาม Quirk 5.3) — ให้รัน `sync` แล้วใช้ `dialog --yesno` ถามผู้ใช้ (`Reboot Now` / `Later`) เพื่อสั่ง `systemctl reboot` แทน
 2. **เครื่องมือที่ต้องการแสดงไอคอนในเมนู `TOOLS` (Archetype 1 & 3 เช่น `screen_off`, `speedtest`, `web_terminal`, `web_filemanager`):**
    * ไม่ต้องแก้ไข `gamelist.xml` เพียงคัดลอกสคริปต์ `.sh` (ตั้งชื่อให้มีคำเดียวกับโฟลเดอร์ย่อย) ไปที่ `/roms/tools/<ScriptStem>.sh` และคัดลอกรูปปก `512x512` ไปที่ `/roms/tools/images/<ScriptStem>-thumb.png`:
    ```bash
@@ -209,7 +210,7 @@ sh -c "( sudo bash '/roms/tools/My_Tool.sh' ) >> '/home/ark/.config/playfe/last_
        cp -f "$SCRIPT_DIR/app/My_Tool-thumb.png" /roms/tools/images/My_Tool-thumb.png
    fi
    ```
-3. **เครื่องมือที่ไม่ต้องการให้แสดงไอคอนในเมนู `TOOLS` (Archetype 2 & 4 เช่น `power_button`, `quick_tools`, `tools_menu`, `mercusys_wifi`):**
+3. **เครื่องมือที่ไม่ต้องการให้แสดงไอคอนในเมนู `TOOLS` (Archetype 2 & 4 เช่น `power_button`, `quick_tools`, `mercusys_wifi`):**
    * ให้ใส่สคริปต์อัปเดต `/roms/tools/gamelist.xml` ใน `Install_<Tool>.sh` เพื่อใส่ `<hidden>true</hidden>` ให้กับไฟล์ `.sh` ทั้งหมดในโฟลเดอร์ของตัวเอง (`$SCRIPT_DIR`):
    ```bash
    # แม่แบบใน Install_<Tool>.sh ของเครื่องมือที่ไม่ต้องการแสดงไอคอนในเมนู TOOLS
