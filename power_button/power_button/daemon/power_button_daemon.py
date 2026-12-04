@@ -31,18 +31,6 @@ EVIOCGRAB = 0x40044590  # Linux ioctl to grab input device exclusively
 def log(msg):
     print(f"[power_daemon] {msg}", flush=True)
 
-def notify_screen(message):
-    """Prints message directly to /dev/tty1 framebuffer console and stdout."""
-    formatted = f"\n\n\033[1;33m{message}\033[0m\n"
-    print(formatted, flush=True)
-    if os.path.exists("/dev/tty1"):
-        try:
-            with open("/dev/tty1", "w") as f:
-                f.write(formatted)
-                f.flush()
-        except Exception:
-            pass
-
 def load_config():
     """Load dynamic settings from /etc/power_button.conf or status.conf."""
     conf = {
@@ -110,12 +98,13 @@ def find_power_device():
 
 def trigger_safe_shutdown():
     """Performs graceful game/emulator shutdown, syncs SD card, and calls poweroff."""
-    notify_screen(
-        "============================================================\n"
-        "           SHUTTING DOWN SYSTEM...\n"
-        "       Saving game data and syncing SD card cleanly...\n"
-        "============================================================"
-    )
+    if os.path.exists("/dev/tty1"):
+        try:
+            with open("/dev/tty1", "w") as f:
+                f.write("\033cShutting down...\n")
+                f.flush()
+        except Exception:
+            pass
     log("Countdown expired. Starting graceful shutdown sequence...")
 
     # 1. Gracefully terminate emulators so RetroArch flushes SRAM & save files

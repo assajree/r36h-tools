@@ -275,6 +275,26 @@ EOF
 # ------------------------------------------------------------------------------
 # Dialog TUI Menus
 # ------------------------------------------------------------------------------
+confirm_and_install() {
+    local hold="$1"
+    local count="$2"
+    local short="$3"
+
+    run_dialog --backtitle "Confirm Installation" \
+        --title " Review Settings " \
+        --yesno "Install Power Button Daemon with these settings?\n\n  - Hold Duration : ${hold}s\n  - Shutdown Timer: ${count}s\n  - Short Press   : ${short}\n\nProceed with installation?" \
+        12 54
+    [ $? -ne 0 ] && return 1
+
+    perform_install "$hold" "$count" "$short"
+
+    run_dialog --backtitle "Power Button Setup" \
+        --title " Done " \
+        --msgbox "Setup complete." \
+        7 32
+    exit 0
+}
+
 run_custom_wizard() {
     # Step 1: Hold Duration
     run_dialog --backtitle "Power Button Setup Wizard (Step 1/3)" \
@@ -312,58 +332,40 @@ run_custom_wizard() {
     [ $? -ne 0 ] && return 1
     local wiz_short=$(cat "$CHOICE_TMP")
 
-    perform_install "$wiz_hold" "$wiz_count" "$wiz_short"
-
-    run_dialog --backtitle "Power Button Setup Wizard" \
-        --title " Installation Complete " \
-        --msgbox "Power Button Daemon installed and activated successfully!\n\nConfigured Settings:\n  - Hold Duration : ${wiz_hold}s\n  - Shutdown Timer: ${wiz_count}s\n  - Short Press   : ${wiz_short}\n\nPress A or Enter to exit." \
-        13 54
-
-    exit 0
+    confirm_and_install "$wiz_hold" "$wiz_count" "$wiz_short"
 }
 
 show_not_installed_menu() {
     while true; do
         run_dialog --backtitle "Power Button Manager (playOS / ArkOS)" \
             --title " Main Setup Menu " \
+            --cancel-label "Exit" \
             --menu "Power Button Daemon is NOT installed.\nChoose an action below:" \
-            14 54 2 \
+            13 54 1 \
             "1" "Install Power Button Daemon" \
-            "2" "Exit" \
             2> "$CHOICE_TMP"
 
         local ret=$?
         [ $ret -ne 0 ] && exit 0
 
         local choice=$(cat "$CHOICE_TMP")
-        case "$choice" in
-            1)
-                run_dialog --backtitle "Installation Mode" \
-                    --title " Choose Install Mode " \
-                    --menu "Select your preferred installation method:" \
-                    14 56 2 \
-                    "1" "Default Install (Hold 1.0s, Countdown 3s, Sleep)" \
-                    "2" "Custom Setup Wizard (Step-by-Step Settings)" \
-                    2> "$CHOICE_TMP"
-                local mode_ret=$?
-                if [ $mode_ret -eq 0 ]; then
-                    local mode_choice=$(cat "$CHOICE_TMP")
-                    if [ "$mode_choice" = "1" ]; then
-                        perform_install "1.0" "3" "sleep"
-                        run_dialog --backtitle "Power Button Setup" \
-                            --title " Installation Complete " \
-                            --msgbox "Power Button Daemon installed with DEFAULT settings:\n\n  - Hold Duration : 1.0s\n  - Shutdown Timer: 3s\n  - Short Press   : sleep (Suspend)\n\nPress A or Enter to exit." \
-                            13 54
-                        exit 0
-                    elif [ "$mode_choice" = "2" ]; then
-                        run_custom_wizard
-                    fi
+        if [ "$choice" = "1" ]; then
+            run_dialog --backtitle "Installation Mode" \
+                --title " Choose Install Mode " \
+                --menu "Select your preferred installation method:" \
+                13 54 2 \
+                "1" "Default (Hold 1s, Timer 3s, Sleep)" \
+                "2" "Custom Setup (Step-by-Step)" \
+                2> "$CHOICE_TMP"
+            if [ $? -eq 0 ]; then
+                local mode_choice=$(cat "$CHOICE_TMP")
+                if [ "$mode_choice" = "1" ]; then
+                    confirm_and_install "1.0" "3" "sleep"
+                elif [ "$mode_choice" = "2" ]; then
+                    run_custom_wizard
                 fi
-                ;;
-            2)
-                exit 0
-                ;;
-        esac
+            fi
+        fi
     done
 }
 
@@ -375,13 +377,13 @@ show_installed_menu() {
 
         run_dialog --backtitle "Power Button Manager (playOS / ArkOS)" \
             --title " Main Management Menu " \
+            --cancel-label "Exit" \
             --menu "Service: [ $s_status ]\nCurrent: Hold=${CUR_HOLD}s | Timer=${CUR_COUNTDOWN}s | Short=${CUR_SHORT}\n\nSelect an option to configure:" \
-            16 58 5 \
+            15 58 4 \
             "1" "Configure Hold Time" \
             "2" "Configure Countdown Duration" \
             "3" "Configure Short Press Action" \
-            "4" "Uninstall Power Button Daemon" \
-            "5" "Exit" \
+            "4" "Uninstall Power Button" \
             2> "$CHOICE_TMP"
 
         local ret=$?
@@ -452,9 +454,6 @@ show_installed_menu() {
                         9 48
                     exit 0
                 fi
-                ;;
-            5)
-                exit 0
                 ;;
         esac
     done

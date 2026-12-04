@@ -10,6 +10,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <glob.h>
+#include <sys/ioctl.h>
+#include <linux/input.h>
 
 #define SCREEN_W 640
 #define SCREEN_H 480
@@ -158,6 +162,76 @@ static void present_frame(SDL_Renderer *rend, SDL_Texture *canvas, int flip_h) {
     SDL_RenderPresent(rend);
 }
 
+#define MAX_EVDEV_FDS 16
+
+static int is_cancel_keycode(unsigned short code) {
+    switch (code) {
+        case BTN_SOUTH: /* 304 (A/B) */
+        case BTN_EAST:  /* 305 (B/A) */
+        case BTN_C:     /* 306 */
+        case BTN_NORTH: /* 307 (X) */
+        case BTN_WEST:  /* 308 (Y) */
+        case KEY_ESC:
+        case KEY_SPACE:
+        case KEY_ENTER:
+        case KEY_A:
+        case KEY_B:
+        case KEY_X:
+        case KEY_Y:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+static int grab_input_devices(int *fds, int max_fds) {
+    glob_t g;
+    int count = 0;
+    if (glob("/dev/input/event*", 0, NULL, &g) != 0) {
+        return 0;
+    }
+    for (size_t i = 0; i < g.gl_pathc && count < max_fds; i++) {
+        int fd = open(g.gl_pathv[i], O_RDONLY | O_NONBLOCK);
+        if (fd < 0) continue;
+
+        char name[128] = {0};
+        if (ioctl(fd, EVIOCGNAME(sizeof(name)), name) >= 0) {
+            if (strstr(name, "pwrkey") != NULL || strstr(name, "rk8xx") != NULL) {
+                close(fd);
+                continue;
+            }
+        }
+
+        unsigned long evbits = 0;
+        if (ioctl(fd, EVIOCGBIT(0, sizeof(evbits)), &evbits) >= 0) {
+            if (!(evbits & (1UL << EV_KEY))) {
+                close(fd);
+                continue;
+            }
+        }
+
+        if (ioctl(fd, EVIOCGRAB, 1) == 0) {
+            /* Drain any stale buffered events */
+            struct input_event ev;
+            while (read(fd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {}
+            fds[count++] = fd;
+        } else {
+            close(fd);
+        }
+    }
+    globfree(&g);
+    return count;
+}
+
+static void ungrab_input_devices(int *fds, int count) {
+    struct input_event ev;
+    for (int i = 0; i < count; i++) {
+        while (read(fds[i], &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {}
+        ioctl(fds[i], EVIOCGRAB, 0);
+        close(fds[i]);
+    }
+}
+
 int main(int argc, char *argv[]) {
     int total_seconds = 10;
     int flip_h = 0; /* Default to 0 (normal left-to-right orientation) */
@@ -225,9 +299,15 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    /* Grab gamepad/keyboard evdev devices exclusively so playfe/emulators never buffer cancel presses */
+    int ev_fds[MAX_EVDEV_FDS];
+    int ev_count = grab_input_devices(ev_fds, MAX_EVDEV_FDS);
+
     Uint32 start_time = SDL_GetTicks();
     Uint32 duration_ms = total_seconds * 1000;
     int cancelled = 0;
+    int cancel_code = -1;
+    int cancel_released = 0;
 
     SDL_Event ev;
 
@@ -236,24 +316,39 @@ int main(int argc, char *argv[]) {
         Uint32 now = SDL_GetTicks();
         Uint32 elapsed = now - start_time;
 
-        /* Check inputs for cancellation (Strictly Face Buttons A, B, X, Y or Key Cancel) */
-        while (SDL_PollEvent(&ev)) {
+        /* Check grabbed evdev devices first (prevents event leaking to playfe/emulators) */
+        for (int i = 0; i < ev_count; i++) {
+            struct input_event ie;
+            while (read(ev_fds[i], &ie, sizeof(ie)) == (ssize_t)sizeof(ie)) {
+                if (ie.type == EV_KEY && ie.value == 1 && is_cancel_keycode(ie.code)) {
+                    cancelled = 1;
+                    cancel_code = ie.code;
+                    cancel_released = 0;
+                    break;
+                }
+            }
+            if (cancelled) break;
+        }
+
+        /* Fallback: Check SDL events (e.g. if evdev grab was unavailable or SDL_QUIT) */
+        while (!cancelled && SDL_PollEvent(&ev)) {
             if (ev.type == SDL_KEYDOWN) {
-                /* Allow standard cancel/action keys */
                 SDL_Keycode k = ev.key.keysym.sym;
                 if (k == SDLK_SPACE || k == SDLK_RETURN || k == SDLK_ESCAPE ||
                     k == SDLK_a || k == SDLK_b || k == SDLK_x || k == SDLK_y) {
                     cancelled = 1;
+                    cancel_released = 1;
                     break;
                 }
             } else if (ev.type == SDL_JOYBUTTONDOWN) {
-                /* On R36H gamepad, Face Buttons A, B, X, Y are indices 0..3 */
                 if (ev.jbutton.button <= 3) {
                     cancelled = 1;
+                    cancel_released = 1;
                     break;
                 }
             } else if (ev.type == SDL_QUIT) {
                 cancelled = 1;
+                cancel_released = 1;
                 break;
             }
         }
@@ -271,62 +366,30 @@ int main(int argc, char *argv[]) {
             SDL_SetRenderTarget(rend, canvas);
         }
 
-        /* 1. Backdrop Overlay */
-        SDL_SetRenderDrawColor(rend, 10, 10, 14, 255);
+        /* 1. Backdrop Overlay (#09090b) */
+        SDL_SetRenderDrawColor(rend, 9, 9, 11, 255);
         SDL_RenderClear(rend);
 
-        /* 2. Modal Card (shadcn/ui dark zinc container) */
-        int card_x = 70;
-        int card_y = 70;
-        int card_w = 500;
-        int card_h = 340;
+        /* 2. Minimal Header */
+        draw_centered_text(rend, 320, 120, "POWER OFF", 2, 113, 113, 122);
 
-        /* Card background (#18181b) */
-        SDL_Rect card_rect = { card_x, card_y, card_w, card_h };
-        SDL_SetRenderDrawColor(rend, 24, 24, 27, 255);
-        SDL_RenderFillRect(rend, &card_rect);
-
-        /* Card Outer Accent Glow & Border (#f59e0b amber & #3f3f46) */
-        SDL_SetRenderDrawColor(rend, 245, 158, 11, 255);
-        SDL_RenderDrawRect(rend, &card_rect);
-        SDL_Rect border_inner = { card_x + 1, card_y + 1, card_w - 2, card_h - 2 };
-        SDL_SetRenderDrawColor(rend, 63, 63, 70, 255);
-        SDL_RenderDrawRect(rend, &border_inner);
-
-        /* 3. Top Header Badge Pill */
-        int badge_w = 200;
-        int badge_h = 32;
-        int badge_x = 320 - (badge_w / 2);
-        int badge_y = card_y + 24;
-        SDL_Rect badge_rect = { badge_x, badge_y, badge_w, badge_h };
-        SDL_SetRenderDrawColor(rend, 69, 26, 3, 255); /* Deep amber background */
-        SDL_RenderFillRect(rend, &badge_rect);
-        SDL_SetRenderDrawColor(rend, 217, 119, 6, 255); /* Amber border */
-        SDL_RenderDrawRect(rend, &badge_rect);
-
-        draw_centered_text(rend, 320, badge_y + 8, "POWER OFF", 2, 251, 191, 36);
-
-        /* 4. Large Countdown Digit Display */
+        /* 3. Large Countdown Digit Display */
         int remaining_s = (int)((duration_ms - elapsed + 999) / 1000);
         if (remaining_s < 1) remaining_s = 1;
         char num_str[4];
         snprintf(num_str, sizeof(num_str), "%d", remaining_s);
 
-        /* Massive 8x scale digit (64x64 px) */
         Uint8 cr = 245, cg = 158, cb = 11;
         if (remaining_s == 1) {
             cr = 244; cg = 63; cb = 94; /* Red pulse on 1 */
         }
-        draw_centered_text(rend, 320, card_y + 80, num_str, 8, cr, cg, cb);
+        draw_centered_text(rend, 320, 172, num_str, 10, cr, cg, cb);
 
-        /* Subtitle */
-        draw_centered_text(rend, 320, card_y + 160, "SHUTTING DOWN IN SECONDS", 1, 161, 161, 170);
-
-        /* 5. Smooth Progress Bar */
-        int bar_w = 440;
-        int bar_h = 14;
+        /* 4. Thin Minimal Progress Bar */
+        int bar_w = 300;
+        int bar_h = 4;
         int bar_x = 320 - (bar_w / 2);
-        int bar_y = card_y + 195;
+        int bar_y = 286;
 
         SDL_Rect bar_bg = { bar_x, bar_y, bar_w, bar_h };
         SDL_SetRenderDrawColor(rend, 39, 39, 42, 255);
@@ -341,19 +404,8 @@ int main(int argc, char *argv[]) {
             SDL_RenderFillRect(rend, &bar_fill);
         }
 
-        /* 6. Action Legend Pill */
-        int action_w = 440;
-        int action_h = 36;
-        int action_x = 320 - (action_w / 2);
-        int action_y = card_y + 245;
-
-        SDL_Rect action_rect = { action_x, action_y, action_w, action_h };
-        SDL_SetRenderDrawColor(rend, 39, 39, 42, 255);
-        SDL_RenderFillRect(rend, &action_rect);
-        SDL_SetRenderDrawColor(rend, 63, 63, 70, 255);
-        SDL_RenderDrawRect(rend, &action_rect);
-
-        draw_centered_text(rend, 320, action_y + 10, "PRESS A, B, X, OR Y TO CANCEL", 2, 250, 250, 250);
+        /* 5. Minimal Cancel Hint */
+        draw_centered_text(rend, 320, 324, "A/B/X/Y TO CANCEL", 2, 113, 113, 122);
 
         present_frame(rend, canvas, flip_h);
         SDL_Delay(16); /* ~60 FPS smooth animation */
@@ -368,52 +420,35 @@ int main(int argc, char *argv[]) {
             SDL_SetRenderTarget(rend, canvas);
         }
 
-        SDL_SetRenderDrawColor(rend, 10, 10, 14, 255);
+        SDL_SetRenderDrawColor(rend, 9, 9, 11, 255);
         SDL_RenderClear(rend);
 
-        SDL_Rect card_rect = { 70, 70, 500, 340 };
-        SDL_SetRenderDrawColor(rend, 24, 24, 27, 255);
-        SDL_RenderFillRect(rend, &card_rect);
-
-        /* Green success border (#22c55e) */
-        SDL_SetRenderDrawColor(rend, 34, 197, 94, 255);
-        SDL_RenderDrawRect(rend, &card_rect);
-
-        /* Green Badge */
-        SDL_Rect badge_rect = { 320 - 100, 70 + 24, 200, 32 };
-        SDL_SetRenderDrawColor(rend, 20, 83, 45, 255);
-        SDL_RenderFillRect(rend, &badge_rect);
-        SDL_SetRenderDrawColor(rend, 34, 197, 94, 255);
-        SDL_RenderDrawRect(rend, &badge_rect);
-        draw_centered_text(rend, 320, 70 + 32, "CANCELLED", 2, 74, 222, 128);
-
-        draw_centered_text(rend, 320, 70 + 110, "SHUTDOWN CANCELLED", 3, 250, 250, 250);
-        draw_centered_text(rend, 320, 70 + 190, "Returning to game...", 2, 161, 161, 170);
+        draw_centered_text(rend, 320, 196, "CANCELLED", 3, 74, 222, 128);
+        draw_centered_text(rend, 320, 248, "Returning to game...", 2, 113, 113, 122);
 
         present_frame(rend, canvas, flip_h);
-        SDL_Delay(600); /* Show for 0.6s then clean exit */
-    } else {
-        /* Shutting down notice */
-        if (canvas) {
-            SDL_SetRenderTarget(rend, canvas);
+
+        /* Show for at least 600ms AND wait until cancel button is released (max 2000ms) */
+        Uint32 cancel_start = SDL_GetTicks();
+        while (1) {
+            Uint32 dt = SDL_GetTicks() - cancel_start;
+            for (int i = 0; i < ev_count; i++) {
+                struct input_event ie;
+                while (read(ev_fds[i], &ie, sizeof(ie)) == (ssize_t)sizeof(ie)) {
+                    if (ie.type == EV_KEY && ie.value == 0 && ie.code == cancel_code) {
+                        cancel_released = 1;
+                    }
+                }
+            }
+            if (dt >= 600 && (cancel_released || dt >= 2000)) {
+                break;
+            }
+            SDL_Delay(16);
         }
-
-        SDL_SetRenderDrawColor(rend, 10, 10, 14, 255);
-        SDL_RenderClear(rend);
-
-        SDL_Rect card_rect = { 70, 70, 500, 340 };
-        SDL_SetRenderDrawColor(rend, 24, 24, 27, 255);
-        SDL_RenderFillRect(rend, &card_rect);
-
-        SDL_SetRenderDrawColor(rend, 239, 68, 68, 255);
-        SDL_RenderDrawRect(rend, &card_rect);
-
-        draw_centered_text(rend, 320, 70 + 110, "SHUTTING DOWN...", 3, 250, 250, 250);
-        draw_centered_text(rend, 320, 70 + 190, "Saving game and data...", 2, 161, 161, 170);
-
-        present_frame(rend, canvas, flip_h);
-        SDL_Delay(300);
+        SDL_Delay(50);
     }
+
+    ungrab_input_devices(ev_fds, ev_count);
 
     if (canvas) SDL_DestroyTexture(canvas);
     if (joy) SDL_JoystickClose(joy);
