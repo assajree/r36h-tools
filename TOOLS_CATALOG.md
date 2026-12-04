@@ -18,6 +18,7 @@
 | [`quick_tools/`](quick_tools/) | Archetype 4 (Mount) | *(ซ่อนใน gamelist.xml)* | สร้างทางลัด `/roms/00_tools` แบบ Bind Mount เพื่อให้เข้าถึง Tools ได้จากหน้าแรก |
 | [`tools_menu/`](tools_menu/) | Archetype 4 (Config) | *(ซ่อนใน gamelist.xml)* | เปิดใช้งานแท็บหมวดหมู่ `TOOLS` ใน `es_systems.cfg` บน playOS 4.0 (`playfe`) |
 | [`set_led/`](set_led/) | Archetype 3 (One-Shot) | `Set_LED.sh` | All-in-One TUI สลับสีไฟสถานะ LED (Green/Blue Default <-> Red Night Mode) จำค่าข้ามการรีบูต + อัปเดต `batt_led.service` |
+| [`ipconfig/`](ipconfig/) | Archetype 3 (One-Shot) | `IPConfig.sh` | All-in-One Zero-Flicker Curses TUI สลับ Fixed (Static) / Dynamic (DHCP) IP สำหรับ Wi-Fi ปัจจุบัน พร้อม D-Pad IP Picker และเช็ค IP ชนอัตโนมัติ |
 | [`nfsu2_thai/`](file:///d:/me/nfsu2-r36s/tools/nfsu2_thai/) | Archetype 3 (One-Shot) | `NFSU2_Thai.sh` | All-in-One Smart TUI จัดการภาษาไทย NFSU2, สลับภาษาไทย/อังกฤษ, เปิด/ปิด Fast Boot, และถอนการติดตั้ง |
 | [`nfsu2_reset_controls/`](file:///d:/me/nfsu2-r36s/tools/nfsu2_reset_controls/) | Archetype 3 (One-Shot) | `NFSU2_Reset_Controls.sh` | All-in-One TUI ซ่อมแซมและรีเซ็ตค่าปุ่มเกม NFSU2 กลับค่าเริ่มต้นโรงงาน พร้อมระบบสำรองและกู้คืนเซฟ |
 | [`screen_off/`](screen_off/) | Archetype 2 & 3 | `Screen_Off.sh`<br>`Screen_Off_Setup.sh` | สั่งดับไฟหน้าจอ (Backlight) ทันทีแบบเงียบสนิท + เมนูจัดการตั้งค่า All-in-One TUI (Screen_Off_Setup.sh) บน playfe / Tools menu |
@@ -101,6 +102,11 @@ d:\me\r36h\tools\
 │   ├── README.txt                    <-- User guide & instructions
 │   └── images/
 │       └── Set_LED-thumb.png         <-- 512x512 Minimalist (#121212) Red LED Cover Art
+├── ipconfig/                         <-- Wi-Fi Fixed / Dynamic IP Manager TUI (nmcli)
+│   ├── IPConfig.sh                   <-- Single-File Zero-Flicker Curses TUI (Preset .47, Lock, D-Pad Picker, DHCP, Conflict Check)
+│   ├── README.txt                    <-- User guide & instructions
+│   └── images/
+│       └── IPConfig-thumb.png        <-- 512x512 Minimalist (#121212) Wi-Fi IP Cover Art
 ├── nfsu2_thai/                       <-- NFSU2 Thai Manager (PortMaster Flat)
 │   ├── NFSU2_Thai.sh                <-- Master Smart TUI Manager (Install, Language, Fast Boot, Uninstall)
 │   ├── README.txt                   <-- User guide & instructions
