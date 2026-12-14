@@ -16,7 +16,7 @@
 | [`speedtest/`](speedtest/) | Archetype 3 (One-Shot) | `Speedtest.sh` | วัดความเร็วอินเทอร์เน็ต (Ping / Download / Upload) แสดงผลสองภาษาบนหน้าจอเครื่อง |
 | [`screenshot/`](screenshot/) | Archetype 2 & 3 | `Screenshot.sh` | จับภาพหน้าจอ Framebuffer (`/dev/fb0`) + Background Daemon ฟังปุ่ม SELECT+Y |
 | [`quick_tools/`](quick_tools/) | Archetype 4 (Mount) | *(ซ่อนใน gamelist.xml)* | สร้างทางลัด `/roms/00_tools` แบบ Bind Mount เพื่อให้เข้าถึง Tools ได้จากหน้าแรก |
-| [`Tools_Menu.sh`](Tools_Menu.sh) | Archetype 3 (One-Shot) | `Tools_Menu.sh` | All-in-One TUI เปิด/ปิดแท็บหมวดหมู่ `TOOLS` (`/roms/tools/`) ใน `es_systems.cfg` บน playOS 4.0 พร้อมตัวเลือก Reboot |
+| [`tools_menu/`](tools_menu/) | Archetype 3 (One-Shot) | `Tools_Menu.sh` *(ใน `/roms/ports/`)* | All-in-One TUI เปิด/ปิดแท็บหมวดหมู่ `TOOLS` (`/roms/tools/`) ใน `es_systems.cfg` บน playOS 4.0 พร้อมตัวเลือก Reboot |
 | [`set_led/`](set_led/) | Archetype 3 (One-Shot) | `Set_LED.sh` | All-in-One TUI สลับสีไฟสถานะ LED (Green/Blue Default <-> Red Night Mode) จำค่าข้ามการรีบูต + อัปเดต `batt_led.service` |
 | [`ipconfig/`](ipconfig/) | Archetype 3 (One-Shot) | `IPConfig.sh` | All-in-One Zero-Flicker Curses TUI สลับ Fixed (Static) / Dynamic (DHCP) IP สำหรับ Wi-Fi ปัจจุบัน พร้อม D-Pad IP Picker และเช็ค IP ชนอัตโนมัติ |
 | [`nfsu2_thai/`](file:///d:/me/nfsu2-r36s/tools/nfsu2_thai/) | Archetype 3 (One-Shot) | `NFSU2_Thai.sh` | All-in-One Smart TUI จัดการภาษาไทย NFSU2, สลับภาษาไทย/อังกฤษ, เปิด/ปิด Fast Boot, และถอนการติดตั้ง |
@@ -93,9 +93,10 @@ d:\me\r36h\tools\
 │   ├── Install_Quick_Tools.sh       <-- Standalone installer for /roms/00_tools bind mount
 │   ├── Uninstall_Quick_Tools.sh     <-- Clean uninstaller for /roms/00_tools
 │   └── README.txt                   <-- User guide & instructions
-├── Tools_Menu.sh                     <-- All-in-One TUI to Enable/Disable <name>tools</name> in es_systems.cfg
-├── images/
-│   └── Tools_Menu-thumb.png          <-- 512x512 Minimalist (#121212) Cover Art
+├── tools_menu/                       <-- playOS 4.0 TOOLS Menu Manager TUI
+│   ├── Tools_Menu.sh                 <-- All-in-One TUI to Enable/Disable <name>tools</name> in es_systems.cfg
+│   └── images/
+│       └── Tools_Menu-thumb.png      <-- playOS Tools Menu Cover Art
 ├── set_led/                          <-- Power LED Color Switcher TUI (Green/Blue <-> Red)
 │   ├── Set_LED.sh                    <-- Single-File All-in-One TUI (Native dialog + gptokeyb)
 │   ├── README.txt                    <-- User guide & instructions

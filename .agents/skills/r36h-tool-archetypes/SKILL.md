@@ -27,7 +27,7 @@ All user-facing tools must follow these core standards:
    * The user-facing launcher script (e.g., `<Tool>.sh` or `<Tool>_Setup.sh`) sits directly in `/roms/ports/`, side-by-side with its dedicated internal data subfolder (`<tool_name>/`).
    * **Strict Lowercase Subfolders:** Data directory names **MUST be strictly lowercase alphanumeric** (e.g. `webfilemanager/`, `webterminal/`, `powerbutton/`, `screenoff/`). This eliminates cross-platform case-sensitivity bugs on FAT32/exFAT/ext4 filesystems and guarantees matching with the frontend's stem-matching auto-hide rules.
    * **Flat 1-Level Subfolder Hierarchy (PortMaster Standard):** Internal data subfolders must be flat. **Do NOT create nested `app/` or `daemon/` subfolders.** Core binaries, systemd units, configuration files, and assets reside directly inside `<tool_name>/`.
-   * **Single-File Standalone Tools (Zero Subfolder):** If a tool is a self-contained `.sh` script with no external binaries, daemons, or assets, **do NOT create an empty or redundant `<toolname>/` subfolder** — place only `<ToolName>.sh` and `images/<ToolName>-thumb.png` at the root.
+   * **Single-File Standalone Tools (Zero Subfolder on Device):** In the workspace repo, keep each tool in its own project folder (`<tool_name>/<ToolName>.sh` + `<tool_name>/images/<ToolName>-thumb.png`). When **deploying to the device** (`/roms/tools/` or `/roms/ports/`), if a tool is a self-contained `.sh` script with no external binaries, daemons, or assets, **do NOT create an empty or redundant `<toolname>/` subfolder on the device** — copy only `<ToolName>.sh` and `images/<ToolName>-thumb.png`.
 
 3. **Pre-Packaged Cover Art & Minimal Visual Standard (`images/`):**
    * **Standard Resolution & Aspect Ratio:**

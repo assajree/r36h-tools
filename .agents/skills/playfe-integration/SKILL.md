@@ -195,7 +195,7 @@ sh -c "( sudo bash '/roms/tools/My_Tool.sh' ) >> '/home/ark/.config/playfe/last_
 
 ## 6. แนวทางการแบ่งหน้าที่สำหรับแต่ละประเภทเครื่องมือ
 
-1. **เปิด/ปิดหมวดหมู่ `TOOLS` ด้วย [`Tools_Menu.sh`](../../Tools_Menu.sh) (วางใน `/roms/ports/`):**
+1. **เปิด/ปิดหมวดหมู่ `TOOLS` ด้วย [`tools_menu/Tools_Menu.sh`](../../tools_menu/Tools_Menu.sh) (วางใน `/roms/ports/`):**
    * เพิ่มหรือลบบล็อก `<name>tools</name>` ใน `/etc/emulationstation/es_systems.cfg` และสร้าง `/roms/tools/images/`
    * **ห้ามสั่ง `systemctl restart playfe.service`** จากในสคริปต์ (เพื่อป้องกัน cgroup deadlock 90 วินาทีตาม Quirk 5.3) — ให้รัน `sync` แล้วใช้ `dialog --yesno` ถามผู้ใช้ (`Reboot Now` / `Later`) เพื่อสั่ง `systemctl reboot` แทน
 2. **เครื่องมือที่ต้องการแสดงไอคอนในเมนู `TOOLS` (Archetype 1 & 3 เช่น `screen_off`, `speedtest`, `web_terminal`, `web_filemanager`):**
