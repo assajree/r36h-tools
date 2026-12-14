@@ -52,7 +52,7 @@ Keep `AGENTS.md` focused on core rules. Deep specs, hardware quirks, and step-by
    * **Multi-Config Tools ($\ge 2$ settings):** Show `Press A/B or Enter to continue.` and return to the Main Setup Menu; exit via `< Exit >` + `A`/`B` or `X`/`Y` (Back with confirmation).
 5. **TUI Standard & Deprecation of `fb0_mirror`:**
    * Default interactive TUI standard: **native Linux `dialog` on `/dev/tty1` + `gptokeyb`** (`/opt/inttools/gptokeyb` or `/usr/bin/gptokeyb`; see [`.agents/skills/r36h-tui-fb0-mirror/SKILL.md`](.agents/skills/r36h-tui-fb0-mirror/SKILL.md) and [`setup_ui/Demo_Dialog_TUI.sh`](setup_ui/Demo_Dialog_TUI.sh)). Do **NOT** use, bundle, or compile `fb0_mirror`.
-   * **Standard TUI Controls:** `D-Pad Up/Down` = select menu item, `D-Pad Left/Right` = select bottom button, `A`/`B` (`enter`) = execute selected bottom button, `X`/`Y` (`esc`) = Back (with `--defaultno --yesno` confirm-before-exit when pressed on the Main Menu).
+   * **Standard TUI Controls:** `D-Pad Up/Down` = select menu item, `D-Pad Left/Right` = select bottom button, `A`/`B` (`enter`) = execute selected bottom button, `X`/`Y` (`esc`) = Back (with `--defaultno --yesno` confirm-before-exit when pressed on the Main Menu). Show `dialog --infobox` (single-step ops) or `dialog --gauge` (multi-step progress bar, pipe `stdin` without `< "$DIALOG_IN"`) before slow blocking operations (`systemctl`, `sync`, network calls) so the screen never appears frozen.
    * Use [`setup_ui/`](setup_ui/) **only** when explicitly requested for a custom SDL2 KMSDRM wizard; keep all `.c` sources in `setup_ui/` and copy only the compiled ARM64 binary.
 
 ---

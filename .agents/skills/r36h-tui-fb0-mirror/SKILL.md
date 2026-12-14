@@ -218,6 +218,10 @@ When designing interactive setup wizards and managers:
    * **Main Menu (`X`/`Y` Back -> `RET=255`):** Must show a confirmation dialog (`dialog --defaultno --yesno "\nAre you sure you want to exit?" 7 44`) with `<No>` focused by default (`--defaultno`) to prevent accidental exits. Exit only if `<Yes>` (`0`) is chosen.
    * **Main Menu (`<Exit>` button + `A`/`B` -> `RET=1`):** Exit immediately (`exit 0`) without extra confirmation.
    * **Sub-menus / Sub-dialogs (`X`/`Y` Back -> `RET=255` or `<Back>` + `A`/`B` -> `RET=1`):** Always return immediately to the parent menu without exit confirmation.
+4. **Processing Feedback Standard (`dialog --infobox` vs `dialog --gauge`):**
+   * Before any slow blocking operation (`systemctl`, `sync`, network calls, installs), always show processing feedback so the screen never appears frozen:
+     * **Single-step operations:** Use non-blocking `dialog --infobox "\n  Processing...\n  Please wait." 6 44 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null` (stays visible until the next `dialog` call).
+     * **Multi-step operations (progress bar):** Use `dialog --gauge "\nPlease wait..." 8 50 0 > "$DIALOG_OUT" 2>/dev/null` fed via pipe (`0..100` + `XXX\nMessage\nXXX`). **Never** pass `< "$DIALOG_IN"` to `--gauge` (see Pitfall 4).
 
 ---
 
@@ -338,7 +342,8 @@ while true; do
         [ $? -eq 0 ] && exit 0
         continue
     fi
-    # Handle CHOICE...
+    # Handle CHOICE: show --infobox before slow blocking actions
+    # dialog --backtitle "My Tool" --title "Processing..." --infobox "\n  Working... Please wait." 6 44 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
 done
 ```
 

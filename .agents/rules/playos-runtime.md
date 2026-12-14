@@ -44,3 +44,12 @@ description: >-
 * Copy **only** the pre-compiled ARM64 binary `setup_ui/setup_ui` into `<tool_name>/app/` or `daemon/`; keep all `.c` source files centrally in `setup_ui/`.
 * Pause/resume `FindManager|playfe` around `setup_ui`: `pkill -STOP -f "FindManager|playfe"` ... `pkill -CONT -f "FindManager|playfe"`.
 * **LSB vs MSB Bit-Order:** `font8x8_basic` is LSB-first (`'C'` = `{0x3C, 0x66, 0x03, ...}`), so SDL2 rendering loops **must** use `bits & (1 << col)` (never `0x80 >> col`, which mirrors text horizontally).
+
+## 6. SSH (`sshd`) Service & Listener Detection
+* When connected over SSH, `sshd-session` remains inside `ssh.service`'s systemd cgroup, so `systemctl is-active --quiet ssh.service` still reports `active` after the `sshd` listener stops. Check live status with `pgrep -x sshd >/dev/null 2>&1` (matches only the `sshd` listener, not `sshd-session`).
+* On playOS, `ssh.service` is `disabled` in systemd (started via `remote-autostart.service`), and `systemctl disable --now ssh.service` may not stop a running listener. Always run `systemctl stop ssh.service sshd.service ssh.socket` explicitly before `systemctl disable`.
+* Only run `pkill -x sshd` when `IS_SSH=0` (or avoid killing active SSH sessions mid-script), and run `systemctl unmask ssh.service sshd.service ssh.socket` + `mkdir -p /run/sshd` before starting SSH.
+
+## 7. Samba (`smbd`) & Windows 10/11 Compatibility
+* Default playOS `/etc/samba/smb.conf` sets `map to guest = bad user` + `guest ok = yes` with an empty `pdbedit -L` database. Windows 10/11 blocks unauthenticated guest SMB logins (`AllowInsecureGuestAuth = 0`) without prompting for credentials.
+* When enabling Samba, provision the `ark` Samba user if missing (`printf "ark\nark\n" | smbpasswd -s -a ark`) and set `map to guest = never` + `guest ok = no` in `/etc/samba/smb.conf` (preserving `.orig` backup) so Windows prompts for `ark` / `ark` credentials.

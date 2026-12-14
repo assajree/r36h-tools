@@ -128,6 +128,10 @@ show_submenu() {
         sub_default="$sub_choice"
         case "$sub_choice" in
             "1")
+                dialog --backtitle "R36H TUI Standard Template" --title "Processing..." \
+                    --infobox "\n  Applying Option A... Please wait." \
+                    6 48 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+                sleep 0.6
                 dialog --backtitle "R36H TUI Standard Template" --title "Done" \
                     --ok-label "OK" \
                     --msgbox "\nOption A applied!\n\nPress A/B or Enter to continue." \

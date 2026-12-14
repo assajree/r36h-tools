@@ -1,11 +1,11 @@
 #!/bin/bash
 # ==============================================================================
-# Tool: Remote Services Manager v1.0 (R36H / playOS / ArkOS)
+# Tool: Remote Services Manager v1.1 (R36H / playOS / ArkOS)
 # Description: Native Linux ncurses TUI to toggle Boot Autostart and Live State
 #              of background remote services:
 #                - Samba File Sharing (smbd + nmbd)
 #                - FileBrowser Web File Manager (Port 80)
-#              SSH (sshd) and NTP (timedatectl) are ALWAYS protected.
+#                - SSH Server (ssh / sshd, Port 22)
 # Archetype: Archetype 3 (One-Shot Interactive TUI Tool, Single-File Flat)
 # Standard: Native /dev/tty1 Console + gptokeyb (Zero fb0_mirror)
 # UI Language: 100% Pure ASCII English (Console Font Invariant)
@@ -163,22 +163,35 @@ scan_status() {
         FB_LIVE=1
     fi
 
-    # SSH Live status (Read-Only, Always Protected)
-    SSH_LIVE="Stopped"
-    if systemctl is-active --quiet ssh.service 2>/dev/null || systemctl is-active --quiet sshd.service 2>/dev/null || pgrep -x sshd >/dev/null 2>&1; then
-        SSH_LIVE="Running"
+    # SSH Autostart check
+    SSH_AUTO=0
+    if [ -f "$REMOTE_UNIT" ] && systemctl is-enabled --quiet remote-autostart.service 2>/dev/null; then
+        if grep -qE 'systemctl start (ssh|sshd)(\.service)?' "$REMOTE_UNIT" 2>/dev/null; then
+            SSH_AUTO=1
+        fi
+    fi
+    if systemctl is-enabled --quiet ssh.service 2>/dev/null || systemctl is-enabled --quiet sshd.service 2>/dev/null || systemctl is-enabled --quiet ssh.socket 2>/dev/null; then
+        SSH_AUTO=1
+    fi
+
+    # SSH Live status (check listener daemon; ssh.service cgroup stays active while sshd-session exists)
+    SSH_LIVE=0
+    if pgrep -x sshd >/dev/null 2>&1; then
+        SSH_LIVE=1
     fi
 
     [ "$SAMBA_AUTO" -eq 1 ] && SAMBA_AUTO_STR="ON" || SAMBA_AUTO_STR="OFF"
     [ "$SAMBA_LIVE" -eq 1 ] && SAMBA_LIVE_STR="Running" || SAMBA_LIVE_STR="Stopped"
     [ "$FB_AUTO" -eq 1 ] && FB_AUTO_STR="ON" || FB_AUTO_STR="OFF"
     [ "$FB_LIVE" -eq 1 ] && FB_LIVE_STR="Running" || FB_LIVE_STR="Stopped"
+    [ "$SSH_AUTO" -eq 1 ] && SSH_AUTO_STR="ON" || SSH_AUTO_STR="OFF"
+    [ "$SSH_LIVE" -eq 1 ] && SSH_LIVE_STR="Running" || SSH_LIVE_STR="Stopped"
     DEV_IP="$(get_ip)"
 }
 
-# Safely update /etc/systemd/system/remote-autostart.service without ever touching ssh or timedatectl
+# Safely update /etc/systemd/system/remote-autostart.service without touching timedatectl
 update_remote_autostart() {
-    local target="$1"  # samba | filebrowser
+    local target="$1"  # samba | filebrowser | ssh
     local state="$2"   # on | off
     [ -f "$REMOTE_UNIT" ] || return 0
 
@@ -211,12 +224,12 @@ for line in lines:
                 parts = [p for p in parts if "filebrowser" not in p]
                 if state == "on":
                     parts.append("filebrowser -a 0.0.0.0 -p 80 -d /home/ark/.config/filebrowser.db -r /")
+            elif target == "ssh":
+                parts = [p for p in parts if not re.match(r'^systemctl\s+start\s+(ssh|sshd)(\.service)?$', p)]
+                if state == "on":
+                    parts.append("systemctl start ssh.service")
 
-            # Always guarantee ssh.service remains present
-            if not any("ssh" in p for p in parts):
-                parts.append("systemctl start ssh.service")
-
-            new_body = " & ".join(parts) + " &"
+            new_body = " & ".join(parts) + (" &" if parts else "")
             line = f"{prefix}{new_body}{suffix}\n"
     out_lines.append(line)
 
@@ -229,6 +242,15 @@ PYEOF
 set_samba() {
     local enable="$1"  # 1=ON, 0=OFF
     if [ "$enable" -eq 1 ]; then
+        if id ark >/dev/null 2>&1 && command -v smbpasswd >/dev/null 2>&1; then
+            if ! pdbedit -L 2>/dev/null | grep -q '^ark:'; then
+                printf "ark\nark\n" | smbpasswd -s -a ark >/dev/null 2>&1 || true
+            fi
+        fi
+        if [ -f "/etc/samba/smb.conf" ] && grep -qiE '^\s*map to guest\s*=\s*bad user' /etc/samba/smb.conf 2>/dev/null; then
+            [ -f "/etc/samba/smb.conf.orig" ] || cp -f /etc/samba/smb.conf /etc/samba/smb.conf.orig 2>/dev/null || true
+            sed -i -E 's/^(\s*map to guest\s*=\s*)bad user/\1never/I; s/^(\s*guest ok\s*=\s*)yes/\1no/I' /etc/samba/smb.conf 2>/dev/null || true
+        fi
         if [ -f "$REMOTE_UNIT" ]; then
             update_remote_autostart "samba" "on"
             systemctl enable remote-autostart.service >/dev/null 2>&1 || true
@@ -269,12 +291,52 @@ set_filebrowser() {
     sync
 }
 
+set_ssh() {
+    local enable="$1"  # 1=ON, 0=OFF
+    if [ "$enable" -eq 1 ]; then
+        systemctl unmask ssh.service sshd.service ssh.socket >/dev/null 2>&1 || true
+        if [ -f "$REMOTE_UNIT" ]; then
+            update_remote_autostart "ssh" "on"
+            systemctl enable remote-autostart.service >/dev/null 2>&1 || true
+        else
+            systemctl enable ssh.service >/dev/null 2>&1 || systemctl enable sshd.service >/dev/null 2>&1 || true
+        fi
+        mkdir -p /run/sshd 2>/dev/null || true
+        systemctl start ssh.service >/dev/null 2>&1 || systemctl start sshd.service >/dev/null 2>&1 || true
+        if ! pgrep -x sshd >/dev/null 2>&1; then
+            local sshd_bin
+            sshd_bin="$(command -v sshd 2>/dev/null || echo "/usr/sbin/sshd")"
+            if [ -x "$sshd_bin" ]; then
+                "$sshd_bin" >/dev/null 2>&1 || true
+            fi
+        fi
+    else
+        update_remote_autostart "ssh" "off"
+        systemctl stop ssh.service sshd.service ssh.socket >/dev/null 2>&1 || true
+        systemctl disable ssh.service sshd.service ssh.socket >/dev/null 2>&1 || true
+        if [ "$IS_SSH" -eq 0 ]; then
+            pkill -x sshd >/dev/null 2>&1 || true
+        fi
+    fi
+    sync
+}
+
+show_processing() {
+    local title="$1"
+    local text="$2"
+    local h="${3:-7}"
+    local w="${4:-58}"
+    dialog --backtitle "Remote Services Manager v1.1 | IP: $DEV_IP" \
+        --title "$title" \
+        --infobox "$text" "$h" "$w" < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+}
+
 show_msg() {
     local title="$1"
     local text="$2"
     local h="${3:-11}"
     local w="${4:-60}"
-    dialog --backtitle "Remote Services Manager v1.0 | IP: $DEV_IP" \
+    dialog --backtitle "Remote Services Manager v1.1 | IP: $DEV_IP" \
         --title "$title" \
         --msgbox "$text" "$h" "$w" < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
 }
@@ -301,43 +363,71 @@ while true; do
         FB_LABEL="FileBrowser (Port 80)     -> Enable & Start"
     fi
 
-    BACKTITLE="Remote Services Manager v1.0 | IP: $DEV_IP | SSH: Protected"
-    MENU_PROMPT="\nCurrent Service Status:\n  * Samba (smbd+nmbd) : Boot $SAMBA_AUTO_STR | Now $SAMBA_LIVE_STR\n  * FileBrowser (:80) : Boot $FB_AUTO_STR | Now $FB_LIVE_STR\n  * SSH (sshd :22)    : Protected ($SSH_LIVE)\n\nSelect an action, or press < Exit > (Button B) to quit:"
+    if [ "$SSH_AUTO" -eq 1 ] || [ "$SSH_LIVE" -eq 1 ]; then
+        SSH_ACTION="0"
+        SSH_LABEL="SSH (sshd :22)            -> Disable & Stop"
+    else
+        SSH_ACTION="1"
+        SSH_LABEL="SSH (sshd :22)            -> Enable & Start"
+    fi
+
+    BACKTITLE="Remote Services Manager v1.1 | IP: $DEV_IP | SSH: $SSH_LIVE_STR"
+    MENU_PROMPT="\nCurrent Service Status:\n  * Samba (smbd+nmbd) : Boot $SAMBA_AUTO_STR | Now $SAMBA_LIVE_STR\n  * FileBrowser (:80) : Boot $FB_AUTO_STR | Now $FB_LIVE_STR\n  * SSH (sshd :22)    : Boot $SSH_AUTO_STR | Now $SSH_LIVE_STR\n\nSelect an action, or press < Exit > (Button B) to quit:"
 
     dialog \
         --backtitle "$BACKTITLE" \
-        --title "Remote Services Manager v1.0" \
+        --title "Remote Services Manager v1.1" \
         --ok-label "Select" \
         --cancel-label "Exit" \
         --menu "$MENU_PROMPT" \
-        19 64 4 \
+        20 64 5 \
         "1" "$SAMBA_LABEL" \
         "2" "$FB_LABEL" \
-        "3" "Disable All (Gaming Mode  - Max Free RAM/CPU)" \
-        "4" "Enable All  (Transfer Mode - Samba + Web UI)" \
+        "3" "$SSH_LABEL" \
+        "4" "Disable All (Gaming Mode  - Samba + Web UI)" \
+        "5" "Enable All  (Transfer Mode - All Services)" \
         2> "$CHOICE_TMP" < "$DIALOG_IN" > "$DIALOG_OUT"
 
     RET=$?
     CHOICE=$(cat "$CHOICE_TMP" 2>/dev/null | tr -d ' "\r\n')
     rm -f "$CHOICE_TMP"
 
-    if [ $RET -ne 0 ] || [ -z "$CHOICE" ]; then
+    if [ $RET -eq 255 ]; then
+        dialog --backtitle "$BACKTITLE" \
+            --title "Exit Remote Services" \
+            --defaultno \
+            --yesno "\n  Are you sure you want to exit?" 7 44 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+        if [ $? -eq 0 ]; then
+            break
+        fi
+        continue
+    elif [ $RET -ne 0 ] || [ -z "$CHOICE" ]; then
         break
     fi
 
     case "$CHOICE" in
         "1")
+            if [ "$SAMBA_ACTION" -eq 1 ]; then
+                show_processing "Processing..." "\n  Enabling & starting Samba (smbd + nmbd)...\n  Please wait."
+            else
+                show_processing "Processing..." "\n  Disabling & stopping Samba (smbd + nmbd)...\n  Please wait."
+            fi
             set_samba "$SAMBA_ACTION"
             scan_status
             if [ "$SAMBA_ACTION" -eq 1 ]; then
                 show_msg "Samba Enabled" \
-                    "\n  [OK] Samba (smbd + nmbd) ENABLED & STARTED!\n\n  * Boot Autostart : $SAMBA_AUTO_STR\n  * Live Status    : $SAMBA_LIVE_STR\n  * Share Path     : \\\\\\\\$DEV_IP\\\\roms\n\n  Press A or Enter to continue." 12 60
+                    "\n  [OK] Samba (smbd + nmbd) ENABLED & STARTED!\n\n  * Boot Autostart : $SAMBA_AUTO_STR\n  * Live Status    : $SAMBA_LIVE_STR\n  * Share Path     : \\\\$DEV_IP\\roms\n  * User / Pass    : ark / ark\n\n  Press A or Enter to continue." 13 60
             else
                 show_msg "Samba Disabled" \
-                    "\n  [OK] Samba (smbd + nmbd) DISABLED & STOPPED!\n\n  * Boot Autostart : $SAMBA_AUTO_STR\n  * Live Status    : $SAMBA_LIVE_STR\n  * SSH remains untouched ($SSH_LIVE)\n\n  Press A or Enter to continue." 12 60
+                    "\n  [OK] Samba (smbd + nmbd) DISABLED & STOPPED!\n\n  * Boot Autostart : $SAMBA_AUTO_STR\n  * Live Status    : $SAMBA_LIVE_STR\n  * SSH Status     : Boot $SSH_AUTO_STR | Now $SSH_LIVE_STR\n\n  Press A or Enter to continue." 12 60
             fi
             ;;
         "2")
+            if [ "$FB_ACTION" -eq 1 ]; then
+                show_processing "Processing..." "\n  Enabling & starting FileBrowser (Port 80)...\n  Please wait."
+            else
+                show_processing "Processing..." "\n  Disabling & stopping FileBrowser (Port 80)...\n  Please wait."
+            fi
             set_filebrowser "$FB_ACTION"
             scan_status
             if [ "$FB_ACTION" -eq 1 ]; then
@@ -345,22 +435,52 @@ while true; do
                     "\n  [OK] FileBrowser (Port 80) ENABLED & STARTED!\n\n  * Boot Autostart : $FB_AUTO_STR\n  * Live Status    : $FB_LIVE_STR\n  * Web URL        : http://$DEV_IP/\n\n  Press A or Enter to continue." 12 60
             else
                 show_msg "FileBrowser Disabled" \
-                    "\n  [OK] FileBrowser (Port 80) DISABLED & STOPPED!\n\n  * Boot Autostart : $FB_AUTO_STR\n  * Live Status    : $FB_LIVE_STR\n  * SSH remains untouched ($SSH_LIVE)\n\n  Press A or Enter to continue." 12 60
+                    "\n  [OK] FileBrowser (Port 80) DISABLED & STOPPED!\n\n  * Boot Autostart : $FB_AUTO_STR\n  * Live Status    : $FB_LIVE_STR\n  * SSH Status     : Boot $SSH_AUTO_STR | Now $SSH_LIVE_STR\n\n  Press A or Enter to continue." 12 60
             fi
             ;;
         "3")
+            if [ "$SSH_ACTION" -eq 0 ]; then
+                SSH_CONFIRM_MSG="\n  Are you sure you want to DISABLE & STOP SSH (sshd)?\n\n  You will not be able to connect via SSH until\n  you re-enable it from this menu."
+                if [ "$IS_SSH" -eq 1 ]; then
+                    SSH_CONFIRM_MSG="$SSH_CONFIRM_MSG\n\n  [!] Note: You are currently connected via SSH."
+                fi
+                dialog --backtitle "$BACKTITLE" \
+                    --title "Confirm Disable SSH" \
+                    --defaultno \
+                    --yesno "$SSH_CONFIRM_MSG" 12 60 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+                if [ $? -ne 0 ]; then
+                    continue
+                fi
+                show_processing "Processing..." "\n  Disabling & stopping SSH (sshd :22)...\n  Please wait."
+            else
+                show_processing "Processing..." "\n  Enabling & starting SSH (sshd :22)...\n  Please wait."
+            fi
+            set_ssh "$SSH_ACTION"
+            scan_status
+            if [ "$SSH_ACTION" -eq 1 ]; then
+                show_msg "SSH Enabled" \
+                    "\n  [OK] SSH (sshd :22) ENABLED & STARTED!\n\n  * Boot Autostart : $SSH_AUTO_STR\n  * Live Status    : $SSH_LIVE_STR\n  * Connect        : ssh ark@$DEV_IP\n\n  Press A or Enter to continue." 12 60
+            else
+                show_msg "SSH Disabled" \
+                    "\n  [OK] SSH (sshd :22) DISABLED & STOPPED!\n\n  * Boot Autostart : $SSH_AUTO_STR\n  * Live Status    : $SSH_LIVE_STR\n\n  Press A or Enter to continue." 11 60
+            fi
+            ;;
+        "4")
+            show_processing "Processing..." "\n  Disabling Remote File Services (Gaming Mode)...\n  Please wait."
             set_samba 0
             set_filebrowser 0
             scan_status
             show_msg "Gaming Mode Active" \
-                "\n  [OK] All Remote File Services DISABLED & STOPPED!\n\n  * Samba (smbd+nmbd) : Boot $SAMBA_AUTO_STR | Now $SAMBA_LIVE_STR\n  * FileBrowser (:80) : Boot $FB_AUTO_STR | Now $FB_LIVE_STR\n  * SSH (sshd :22)    : Protected ($SSH_LIVE)\n\n  Maximum RAM/CPU freed for gaming.\n  Press A or Enter to continue." 13 62
+                "\n  [OK] Remote File Services DISABLED & STOPPED!\n\n  * Samba (smbd+nmbd) : Boot $SAMBA_AUTO_STR | Now $SAMBA_LIVE_STR\n  * FileBrowser (:80) : Boot $FB_AUTO_STR | Now $FB_LIVE_STR\n  * SSH (sshd :22)    : Boot $SSH_AUTO_STR | Now $SSH_LIVE_STR (Unchanged)\n\n  Maximum RAM/CPU freed for gaming.\n  Press A or Enter to continue." 13 64
             ;;
-        "4")
+        "5")
+            show_processing "Processing..." "\n  Enabling All Remote Services (Transfer Mode)...\n  Please wait."
             set_samba 1
             set_filebrowser 1
+            set_ssh 1
             scan_status
             show_msg "Transfer Mode Active" \
-                "\n  [OK] All Remote File Services ENABLED & STARTED!\n\n  * Samba (smbd+nmbd) : Boot $SAMBA_AUTO_STR | Now $SAMBA_LIVE_STR\n  * FileBrowser (:80) : Boot $FB_AUTO_STR | Now $FB_LIVE_STR\n  * Web UI            : http://$DEV_IP/\n  * SMB Share         : \\\\\\\\$DEV_IP\\\\roms\n\n  Press A or Enter to continue." 14 62
+                "\n  [OK] All Remote Services ENABLED & STARTED!\n\n  * Samba (smbd+nmbd) : Boot $SAMBA_AUTO_STR | Now $SAMBA_LIVE_STR\n  * FileBrowser (:80) : Boot $FB_AUTO_STR | Now $FB_LIVE_STR\n  * SSH (sshd :22)    : Boot $SSH_AUTO_STR | Now $SSH_LIVE_STR\n  * Web UI            : http://$DEV_IP/\n  * SMB Share         : \\\\$DEV_IP\\roms (ark / ark)\n\n  Press A or Enter to continue." 15 64
             ;;
     esac
 done
