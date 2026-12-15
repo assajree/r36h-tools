@@ -53,3 +53,28 @@ description: >-
 ## 7. Samba (`smbd`) & Windows 10/11 Compatibility
 * Default playOS `/etc/samba/smb.conf` sets `map to guest = bad user` + `guest ok = yes` with an empty `pdbedit -L` database. Windows 10/11 blocks unauthenticated guest SMB logins (`AllowInsecureGuestAuth = 0`) without prompting for credentials.
 * When enabling Samba, provision the `ark` Samba user if missing (`printf "ark\nark\n" | smbpasswd -s -a ark`) and set `map to guest = never` + `guest ok = no` in `/etc/samba/smb.conf` (preserving `.orig` backup) so Windows prompts for `ark` / `ark` credentials.
+
+## 8. Launcher Detection (`playfe` vs `FindManager` vs `SSH`)
+* On playOS, `FindManager` (`/opt/FindManager_Data/FindManager`) runs as a child process of `playfe` (`script -> sudo -> sh -> FindManager -> bash -> sh -> playfe -> systemd`), so neither `$PPID` nor `pgrep -x playfe` can distinguish them reliably.
+* Walk `/proc` **bottom-up** from `$$` to PID `1` using Pure Bash built-ins (0 forks, ~8–13 ms on RK3326) so `FindManager` matches before `playfe`:
+  ```bash
+  detect_launcher() {
+      if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
+          echo "ssh"; return 0
+      fi
+      local pid=$$ comm stat rest ppid
+      while [ "$pid" -gt 1 ] 2>/dev/null; do
+          read -r comm < "/proc/$pid/comm" 2>/dev/null || break
+          case "$comm" in
+              playfe)      echo "playfe"; return 0 ;;
+              FindManager) echo "findmanager"; return 0 ;;
+          esac
+          read -r stat < "/proc/$pid/stat" 2>/dev/null || break
+          rest="${stat##*) }"; ppid="${rest#* }"; ppid="${ppid%% *}"
+          [ -z "$ppid" ] || [ "$ppid" = "$pid" ] && break
+          pid="$ppid"
+      done
+      echo "other"
+  }
+  ```
+* When branching into a `findmanager` auto/terminal mode, run `detect_launcher` **before** initializing `gptokeyb`, `setfont`, `/dev/tty1` `\033c` clears, or `dialog`.

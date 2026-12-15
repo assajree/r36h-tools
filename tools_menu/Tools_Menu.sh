@@ -20,6 +20,99 @@ GPTK_TMP="/tmp/tools_menu_keys.gptk"
 REAL_SCRIPT="$(realpath "$0" 2>/dev/null || readlink -f "$0" 2>/dev/null || echo "$0")"
 SCRIPT_NAME="$(basename "$REAL_SCRIPT")"
 
+# ------------------------------------------------------------------------------
+# Helpers
+# ------------------------------------------------------------------------------
+detect_launcher() {
+    if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
+        echo "ssh"
+        return 0
+    fi
+
+    local pid=$$ comm stat rest ppid
+    while [ "$pid" -gt 1 ] 2>/dev/null; do
+        read -r comm < "/proc/$pid/comm" 2>/dev/null || break
+        case "$comm" in
+            playfe)      echo "playfe"; return 0 ;;
+            FindManager) echo "findmanager"; return 0 ;;
+        esac
+        read -r stat < "/proc/$pid/stat" 2>/dev/null || break
+        rest="${stat##*) }"
+        ppid="${rest#* }"
+        ppid="${ppid%% *}"
+        [ -z "$ppid" ] || [ "$ppid" = "$pid" ] && break
+        pid="$ppid"
+    done
+    echo "other"
+}
+
+is_tools_enabled() {
+    [ -f "$ES_SYSTEMS_CFG" ] && grep -q "<name>tools</name>" "$ES_SYSTEMS_CFG" 2>/dev/null
+}
+
+enable_tools_menu() {
+    if [ ! -f "$ES_SYSTEMS_CFG" ]; then
+        return 1
+    fi
+
+    mkdir -p "$TOOLS_DIR" "$IMAGES_DIR"
+    chown ark:ark "$TOOLS_DIR" "$IMAGES_DIR" 2>/dev/null || true
+
+    if ! is_tools_enabled; then
+        cp -f "$ES_SYSTEMS_CFG" "${ES_SYSTEMS_CFG}.bak" 2>/dev/null || true
+        python3 - << 'PYEOF'
+es_cfg = "/etc/emulationstation/es_systems.cfg"
+with open(es_cfg, "r", encoding="utf-8", errors="ignore") as f:
+    content = f.read()
+
+if "<name>tools</name>" not in content and "</systemList>" in content:
+    tools_block = """\t<system>
+\t\t<name>tools</name>
+\t\t<fullname>Tools</fullname>
+\t\t<path>/roms/tools/</path>
+\t\t<extension>.sh .SH</extension>
+\t\t<command>sudo bash %ROM%</command>
+\t\t<platform>pc</platform>
+\t\t<theme>tools</theme>
+\t</system>
+</systemList>"""
+    content = content.replace("</systemList>", tools_block)
+    with open(es_cfg, "w", encoding="utf-8", newline="\n") as f:
+        f.write(content)
+PYEOF
+        chown ark:ark "$ES_SYSTEMS_CFG" 2>/dev/null || true
+    fi
+    sync
+    return 0
+}
+
+# Auto Mode when launched from FindManager (File app)
+LAUNCHER=$(detect_launcher)
+if [ "$LAUNCHER" = "findmanager" ]; then
+    if is_tools_enabled; then
+        echo "Tools menu already enabled."
+        exit 0
+    fi
+
+    if [ ! -f "$ES_SYSTEMS_CFG" ]; then
+        echo "Error: File not found: $ES_SYSTEMS_CFG" >&2
+        exit 1
+    fi
+
+    if enable_tools_menu; then
+        echo "Tools menu enabled successfully."
+        echo "Syncing filesystem and rebooting in 3 seconds..."
+        sync
+        sleep 3
+        sync
+        systemctl reboot 2>/dev/null || reboot
+    else
+        echo "Error: Failed to enable tools menu." >&2
+        exit 1
+    fi
+    exit 0
+fi
+
 # Detect SSH vs Direct Console
 IS_SSH=0
 if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
@@ -103,52 +196,8 @@ if ! command -v dialog >/dev/null 2>&1; then
 fi
 
 # ------------------------------------------------------------------------------
-# Helpers
+# Helpers (Interactive Mode)
 # ------------------------------------------------------------------------------
-is_tools_enabled() {
-    [ -f "$ES_SYSTEMS_CFG" ] && grep -q "<name>tools</name>" "$ES_SYSTEMS_CFG" 2>/dev/null
-}
-
-enable_tools_menu() {
-    if [ ! -f "$ES_SYSTEMS_CFG" ]; then
-        dialog --backtitle "R36H Tools Menu Manager" \
-            --title "Error" \
-            --ok-label "Exit" \
-            --msgbox "\nFile not found:\n$ES_SYSTEMS_CFG" 9 54 < "$DIALOG_IN" > "$DIALOG_OUT"
-        return 1
-    fi
-
-    mkdir -p "$TOOLS_DIR" "$IMAGES_DIR"
-    chown ark:ark "$TOOLS_DIR" "$IMAGES_DIR" 2>/dev/null || true
-
-    if ! is_tools_enabled; then
-        cp -f "$ES_SYSTEMS_CFG" "${ES_SYSTEMS_CFG}.bak" 2>/dev/null || true
-        python3 - << 'PYEOF'
-es_cfg = "/etc/emulationstation/es_systems.cfg"
-with open(es_cfg, "r", encoding="utf-8", errors="ignore") as f:
-    content = f.read()
-
-if "<name>tools</name>" not in content and "</systemList>" in content:
-    tools_block = """\t<system>
-\t\t<name>tools</name>
-\t\t<fullname>Tools</fullname>
-\t\t<path>/roms/tools/</path>
-\t\t<extension>.sh .SH</extension>
-\t\t<command>sudo bash %ROM%</command>
-\t\t<platform>pc</platform>
-\t\t<theme>tools</theme>
-\t</system>
-</systemList>"""
-    content = content.replace("</systemList>", tools_block)
-    with open(es_cfg, "w", encoding="utf-8", newline="\n") as f:
-        f.write(content)
-PYEOF
-        chown ark:ark "$ES_SYSTEMS_CFG" 2>/dev/null || true
-    fi
-    sync
-    return 0
-}
-
 disable_tools_menu() {
     if [ -f "$ES_SYSTEMS_CFG" ] && is_tools_enabled; then
         cp -f "$ES_SYSTEMS_CFG" "${ES_SYSTEMS_CFG}.bak" 2>/dev/null || true
@@ -220,6 +269,11 @@ if is_tools_enabled; then
 else
     if enable_tools_menu; then
         prompt_reboot "ENABLED"
+    elif [ ! -f "$ES_SYSTEMS_CFG" ]; then
+        dialog --backtitle "R36H Tools Menu Manager" \
+            --title "Error" \
+            --ok-label "Exit" \
+            --msgbox "\nFile not found:\n$ES_SYSTEMS_CFG" 9 54 < "$DIALOG_IN" > "$DIALOG_OUT"
     fi
 fi
 

@@ -25,6 +25,7 @@ Keep `AGENTS.md` focused on core rules. Deep specs, hardware quirks, and step-by
 | Tool Catalog & File Trees | Catalog | [`TOOLS_CATALOG.md`](TOOLS_CATALOG.md) |
 | Remote SSH/SFTP Testing & Deployment | Scoped Rule | [`.agents/rules/remote-testing.md`](.agents/rules/remote-testing.md) |
 | playOS Runtime Quirks & `setup_ui` | Scoped Rule | [`.agents/rules/playos-runtime.md`](.agents/rules/playos-runtime.md) |
+| `FindManager` Auto Mode Standard | Scoped Rule | [`.agents/rules/findmanager-automode.md`](.agents/rules/findmanager-automode.md) |
 | Power/Status LED (`gpio77`) Hardware | Scoped Rule | [`.agents/rules/r36h-led-hardware.md`](.agents/rules/r36h-led-hardware.md) |
 | Realtek USB Wi-Fi (`8188eu.ko`) Quirks | Scoped Rule | [`.agents/rules/r36h-wifi-hardware.md`](.agents/rules/r36h-wifi-hardware.md) |
 | Standardized Tool Archetypes (1, 2, 3) | Skill | [`.agents/skills/r36h-tool-archetypes/SKILL.md`](.agents/skills/r36h-tool-archetypes/SKILL.md) |
