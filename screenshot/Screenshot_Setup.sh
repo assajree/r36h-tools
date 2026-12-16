@@ -207,16 +207,6 @@ EOF
 export DIALOGRC="$DIALOGRC_TMP"
 export ESCDELAY=10
 
-# ------------------------------------------------------------------------------
-# Interactive TUI Functions
-# ------------------------------------------------------------------------------
-confirm_exit() {
-    dialog --backtitle "Screenshot Manager | R36H" --title "Confirm Exit" \
-        --defaultno --yesno "\nAre you sure you want to exit?" 7 44 \
-        < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
-    [ $? -eq 0 ] && exit 0
-}
-
 do_install() {
     if [ ! -x "${DATA_DIR}/drm_snap" ] || [ ! -f "${DATA_DIR}/screenshot_daemon.py" ] || [ ! -f "${DATA_DIR}/screenshot-cli" ]; then
         dialog --backtitle "Screenshot Manager | R36H" --title "Error" \
@@ -339,7 +329,10 @@ while true; do
         if [ $RET -eq 1 ]; then
             exit 0
         elif [ $RET -eq 255 ]; then
-            confirm_exit
+            dialog --backtitle "Screenshot Manager | R36H" --title "Confirm Exit" \
+                --defaultno --yesno "\nAre you sure you want to exit?" 7 44 \
+                < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+            [ $? -eq 0 ] && exit 0
             continue
         elif [ $RET -ne 0 ]; then
             exit 0
@@ -370,7 +363,10 @@ while true; do
         if [ $RET -eq 1 ]; then
             exit 0
         elif [ $RET -eq 255 ]; then
-            confirm_exit
+            dialog --backtitle "Screenshot Manager | R36H" --title "Confirm Exit" \
+                --defaultno --yesno "\nAre you sure you want to exit?" 7 44 \
+                < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+            [ $? -eq 0 ] && exit 0
             continue
         elif [ $RET -ne 0 ]; then
             exit 0
