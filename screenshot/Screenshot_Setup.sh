@@ -24,6 +24,101 @@ CLI_DST="${BIN_DIR}/screenshot"
 SAVE_DIR="/roms/00_screenshots"
 
 # ------------------------------------------------------------------------------
+# Helper Functions (Shared by Auto Mode & TUI)
+# ------------------------------------------------------------------------------
+is_installed() {
+    [ -f "$SERVICE_DST" ] && [ -x "${APP_DIR}/drm_snap" ] && [ -f "${APP_DIR}/screenshot_daemon.py" ] && [ -e "$CLI_DST" ]
+}
+
+is_running() {
+    systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null
+}
+
+detect_launcher() {
+    if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
+        echo "ssh"; return 0
+    fi
+    local pid=$$ comm stat rest ppid
+    while [ "$pid" -gt 1 ] 2>/dev/null; do
+        read -r comm < "/proc/$pid/comm" 2>/dev/null || break
+        case "$comm" in
+            playfe)      echo "playfe"; return 0 ;;
+            FindManager) echo "findmanager"; return 0 ;;
+        esac
+        read -r stat < "/proc/$pid/stat" 2>/dev/null || break
+        rest="${stat##*) }"; ppid="${rest#* }"; ppid="${ppid%% *}"
+        [ -z "$ppid" ] || [ "$ppid" = "$pid" ] && break
+        pid="$ppid"
+    done
+    echo "other"
+}
+
+run_findmanager_auto_mode() {
+    echo "=== Screenshot Setup (Auto Mode) ==="
+    if is_installed; then
+        if ! is_running; then
+            echo "Screenshot is installed, but daemon is stopped. Starting ${SERVICE_NAME}..."
+            systemctl enable "$SERVICE_NAME" >/dev/null 2>&1 || true
+            systemctl start "$SERVICE_NAME" >/dev/null 2>&1
+            sleep 0.5
+        fi
+
+        if is_running; then
+            PID=$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)
+            echo "Screenshot already installed and ACTIVE (PID: ${PID:-unknown})."
+            echo "Hotkey : Volume Up + Volume Down"
+            echo "CLI    : screenshot [delay_sec]"
+            echo "Output : ${SAVE_DIR}/"
+            return 0
+        else
+            echo "Error: Screenshot is installed, but failed to start ${SERVICE_NAME}." >&2
+            return 1
+        fi
+    fi
+
+    if [ ! -x "${DATA_DIR}/drm_snap" ] || [ ! -f "${DATA_DIR}/screenshot_daemon.py" ] || [ ! -f "${DATA_DIR}/screenshot-cli" ] || [ ! -f "${DATA_DIR}/screenshot-daemon.service" ]; then
+        echo "Error: Missing required files in ${DATA_DIR}" >&2
+        return 1
+    fi
+
+    echo "Installing Screenshot Daemon & CLI..."
+    mkdir -p "$APP_DIR" "$SAVE_DIR" "$BIN_DIR"
+    chown -R ark:ark "$SAVE_DIR" 2>/dev/null || true
+
+    cp -f "${DATA_DIR}/drm_snap" "${APP_DIR}/drm_snap"
+    cp -f "${DATA_DIR}/screenshot_daemon.py" "${APP_DIR}/screenshot_daemon.py"
+    cp -f "${DATA_DIR}/screenshot-cli" "${APP_DIR}/screenshot-cli"
+    chmod 755 "${APP_DIR}/drm_snap" "${APP_DIR}/screenshot_daemon.py" "${APP_DIR}/screenshot-cli"
+    ln -sf "${APP_DIR}/screenshot-cli" "$CLI_DST"
+    rm -f "${BIN_DIR}/drm_snap" /roms/tools/Screenshot.sh /roms/ports/Screenshot.sh 2>/dev/null || true
+
+    cp -f "${DATA_DIR}/screenshot-daemon.service" "$SERVICE_DST"
+    systemctl daemon-reload
+    systemctl enable "$SERVICE_NAME" >/dev/null 2>&1
+    systemctl restart "$SERVICE_NAME"
+    sleep 0.5
+
+    if is_running; then
+        PID=$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)
+        echo "Screenshot Suite installed and started!"
+        echo "Status : ACTIVE (PID ${PID:-unknown})"
+        echo "Hotkey : Volume Up + Volume Down"
+        echo "CLI    : screenshot [delay_sec]"
+        echo "Output : ${SAVE_DIR}/"
+        return 0
+    else
+        echo "Error: Files installed, but ${SERVICE_NAME} did not start. Check: journalctl -u ${SERVICE_NAME}" >&2
+        return 1
+    fi
+}
+
+LAUNCHER=$(detect_launcher)
+if [ "$LAUNCHER" = "findmanager" ]; then
+    run_findmanager_auto_mode
+    exit $?
+fi
+
+# ------------------------------------------------------------------------------
 # Environment Detection & Gamepad Input Setup (Native /dev/tty1 + gptokeyb)
 # ------------------------------------------------------------------------------
 IS_SSH=0
@@ -67,34 +162,15 @@ if [ "$IS_SSH" -eq 0 ]; then
         killall -9 gptokeyb 2>/dev/null || true
         sleep 0.1
 
-        SWAP_AB=0
-        if [ -f "/home/ark/.config/playfe/playfe.cfg" ]; then
-            if grep -iq "^swap_ab=true" "/home/ark/.config/playfe/playfe.cfg" 2>/dev/null; then
-                SWAP_AB=1
-            fi
-        elif [ -f "/var/cache/Switch_AB" ] || grep -iq 'InvertButtons.*value="true"' "/home/ark/.emulationstation/es_settings.cfg" 2>/dev/null; then
-            SWAP_AB=1
-        fi
-
-        if [ "$SWAP_AB" -eq 1 ]; then
-            A_BIND="enter"
-            B_BIND="esc"
-        else
-            A_BIND="esc"
-            B_BIND="enter"
-        fi
-
-        cat << EOF > "$GPTK_CONF"
+        cat << 'EOF' > "$GPTK_CONF"
 up = up
 down = down
 left = left
 right = right
-a = $A_BIND
-b = $B_BIND
-x = space
-y = space
-select = tab
-start = enter
+a = enter
+b = enter
+x = esc
+y = esc
 EOF
 
         TARGET_NAME="$SCRIPT_NAME"
@@ -129,16 +205,16 @@ tag_key_color = item_color
 tag_key_selected_color = item_selected_color
 EOF
 export DIALOGRC="$DIALOGRC_TMP"
+export ESCDELAY=10
 
 # ------------------------------------------------------------------------------
-# Helper Functions
+# Interactive TUI Functions
 # ------------------------------------------------------------------------------
-is_installed() {
-    [ -f "$SERVICE_DST" ] && [ -x "${APP_DIR}/drm_snap" ] && [ -f "${APP_DIR}/screenshot_daemon.py" ] && [ -e "$CLI_DST" ]
-}
-
-is_running() {
-    systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null
+confirm_exit() {
+    dialog --backtitle "Screenshot Manager | R36H" --title "Confirm Exit" \
+        --defaultno --yesno "\nAre you sure you want to exit?" 7 44 \
+        < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
+    [ $? -eq 0 ] && exit 0
 }
 
 do_install() {
@@ -260,7 +336,14 @@ while true; do
             2> "$CHOICE_TMP" < "$DIALOG_IN" > "$DIALOG_OUT"
         RET=$?
         CHOICE=$(cat "$CHOICE_TMP" 2>/dev/null | tr -d ' "\r\n')
-        [ $RET -ne 0 ] && exit 0
+        if [ $RET -eq 1 ]; then
+            exit 0
+        elif [ $RET -eq 255 ]; then
+            confirm_exit
+            continue
+        elif [ $RET -ne 0 ]; then
+            exit 0
+        fi
         [ "$CHOICE" = "1" ] && do_install
     else
         if is_running; then
@@ -284,21 +367,34 @@ while true; do
             2> "$CHOICE_TMP" < "$DIALOG_IN" > "$DIALOG_OUT"
         RET=$?
         CHOICE=$(cat "$CHOICE_TMP" 2>/dev/null | tr -d ' "\r\n')
-        [ $RET -ne 0 ] && exit 0
+        if [ $RET -eq 1 ]; then
+            exit 0
+        elif [ $RET -eq 255 ]; then
+            confirm_exit
+            continue
+        elif [ $RET -ne 0 ]; then
+            exit 0
+        fi
 
         case "$CHOICE" in
             start)
+                dialog --backtitle "Screenshot Manager | R36H" --title "Processing..." \
+                    --infobox "\n  Starting Screenshot Hotkey Daemon...\n  Please wait." 6 48 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
                 systemctl start "$SERVICE_NAME" >/dev/null 2>&1
                 sleep 0.5
                 dialog --backtitle "Screenshot Manager | R36H" --title "Daemon Started" \
                     --msgbox "\nScreenshot Hotkey Daemon started.\n\nPress A or Enter to continue." 9 48 < "$DIALOG_IN" > "$DIALOG_OUT"
                 ;;
             stop)
+                dialog --backtitle "Screenshot Manager | R36H" --title "Processing..." \
+                    --infobox "\n  Stopping Screenshot Hotkey Daemon...\n  Please wait." 6 48 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
                 systemctl stop "$SERVICE_NAME" >/dev/null 2>&1
                 dialog --backtitle "Screenshot Manager | R36H" --title "Daemon Stopped" \
                     --msgbox "\nScreenshot Hotkey Daemon stopped.\n\nPress A or Enter to continue." 9 48 < "$DIALOG_IN" > "$DIALOG_OUT"
                 ;;
             restart)
+                dialog --backtitle "Screenshot Manager | R36H" --title "Processing..." \
+                    --infobox "\n  Restarting Screenshot Hotkey Daemon...\n  Please wait." 6 48 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
                 systemctl restart "$SERVICE_NAME" >/dev/null 2>&1
                 sleep 0.5
                 dialog --backtitle "Screenshot Manager | R36H" --title "Daemon Restarted" \
