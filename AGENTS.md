@@ -31,6 +31,7 @@ Keep `AGENTS.md` focused on core rules. Deep specs, hardware quirks, and step-by
 | Standardized Tool Archetypes (1, 2, 3) | Skill | [`.agents/skills/r36h-tool-archetypes/SKILL.md`](.agents/skills/r36h-tool-archetypes/SKILL.md) |
 | `playfe` Menu, Cover Art & Stem-Matching | Skill | [`.agents/skills/playfe-integration/SKILL.md`](.agents/skills/playfe-integration/SKILL.md) |
 | Native `dialog` TUI (`/dev/tty1` + `gptokeyb`) | Skill | [`.agents/skills/r36h-tui-fb0-mirror/SKILL.md`](.agents/skills/r36h-tui-fb0-mirror/SKILL.md) |
+| End-to-End Tool Standardization (`Auto Mode` + TUI + Deploy) | Skill | [`.agents/skills/r36h-tool-standardize/SKILL.md`](.agents/skills/r36h-tool-standardize/SKILL.md) |
 
 ---
 
@@ -69,3 +70,4 @@ Keep `AGENTS.md` focused on core rules. Deep specs, hardware quirks, and step-by
 8. **Frontend Deadlock Prevention:** Never run `systemctl restart playfe.service` or `emulationstation.service` inside menu-launched scripts (causes a 90s systemd cgroup deadlock).
 9. **On-Demand Remote Testing:** Never auto-connect to physical R36H via SSH/SFTP on code edits; test on hardware **only** when explicitly instructed by the user.
 10. **Relative Links in Repo Docs:** Use relative paths (e.g., `.agents/rules/...`, `set_led/`) inside committed workspace Markdown files — never machine-specific `file:///d:/...` or `file:///mnt/d/...` URLs — to prevent Windows/WSL merge conflicts.
+11. **Tool Changelog:** When adding features or making major behavior changes to a tool (skip minor bug/typo fixes), append a `[YYYY-MM-DD]` changelog entry to `<tool_name>/README.txt` matching its existing language sections (e.g., Thai & English) and keep feature descriptions in sync.

@@ -14,7 +14,7 @@ Power Button Hold-to-Shutdown Suite for R36H (playOS / dArkOS / ArkOS)
 - เมนูแยกระหว่างก่อนติดตั้ง (แสดง Install Default / Custom) และหลังติดตั้ง (แสดงเมนูตั้งค่าและ Uninstall)
 - ตั้งค่าไดนามิกได้ 3 ส่วน:
   1. Hold Duration: ระยะเวลากดค้างก่อนนับถอยหลัง (1.0 วิ, 2.0 วิ, 3.0 วิ)
-  2. Countdown Duration: เวลานับถอยหลังปิดเครื่อง (3 วิ, 5 วิ, 10 วิ)
+  2. Countdown Duration: เวลานับถอยหลังปิดเครื่อง (0 วิ ปิดทันที, 3 วิ, 5 วิ, 10 วิ)
   3. Short Press Action: พฤติกรรมเมื่อกดปุ่มสั้น (Sleep พักเครื่อง / Screen Off ดับจอ / None ไม่ทำอะไร)
 - หน้าจอกราฟิกนับถอยหลัง (countdown_ui): รองรับการกดยกเลิกเฉพาะปุ่มหน้าจอย A, B, X, Y เท่านั้น
   (ป้องกัน Stick Drift หรือ D-pad ลั่นยกเลิกเอง)
@@ -36,6 +36,14 @@ power_button/
         ├── power_button_daemon.py<-- สคริปต์ Daemon ตรวจจับปุ่ม Power
         └── power-button-daemon.service
 
+บันทึกการเปลี่ยนแปลง (Changelog):
+[2026-12-17]
+- เพิ่มตัวเลือก Countdown 0 วินาที (Instant Shutdown) ใน Power_Button_Setup.sh และ power_button_daemon.py (สั่นเตือนสั้นๆ แล้วปิดเครื่องทันทีโดยไม่เปิดหน้าจอ countdown_ui)
+- ปรับสีตัวเลขและแถบความคืบหน้าใน countdown_ui เป็น 3 ช่วงตามเวลาที่ตั้ง/3: เขียว (> 2/3) -> เหลือง (> 1/3) -> แดง (1/3 สุดท้าย)
+- เพิ่มระบบ Auto-sync ใน Power_Button_Setup.sh ให้ซิงค์ไฟล์ daemon และ countdown_ui ไปยังระบบอัตโนมัติเมื่อเปิดเมนูหลังอัปเดตไฟล์ใหม่
+- รองรับ FindManager Auto Mode และ CLI flags (--auto, --status) สำหรับติดตั้ง/ตรวจสอบสถานะแบบ non-interactive
+- ปรับมาตรฐานปุ่มควบคุม TUI (A/B = เลือก/ตกลง, X/Y = ย้อนกลับ พร้อม ESCDELAY=10) และเพิ่มการยืนยันก่อนออกจากเมนูหลัก
+
 ------------------------------------------------------------------------------
 [English]
 Power Button Hold-to-Shutdown Suite for R36H Handheld Console.
@@ -46,4 +54,12 @@ Features:
 - State-aware menu: Clean install modes (Default / Custom) and post-install configuration.
 - Custom countdown overlay cancellable strictly via face buttons A, B, X, Y.
 - Graceful shutdown sequence: flushes save states and syncs SD card cleanly before poweroff.
+
+Changelog:
+[2026-12-17]
+- Added 0-second (Instant Shutdown) countdown option in Power_Button_Setup.sh and power_button_daemon.py (triggers short haptic rumble and shuts down immediately without launching countdown_ui).
+- Updated countdown_ui digit and progress bar colors to 3-tier intervals based on total duration / 3: Green (> 2/3) -> Yellow (> 1/3) -> Red (final 1/3).
+- Added auto-sync in Power_Button_Setup.sh to automatically update installed daemon binaries and restart the service when newer files are detected.
+- Added FindManager Auto Mode and CLI flags (--auto, --status) for non-interactive setup and status checks.
+- Standardized TUI gamepad controls (A/B = enter, X/Y = esc with ESCDELAY=10) and added exit confirmation (--defaultno --yesno) on the Main Menu.
 ==============================================================================

@@ -175,9 +175,25 @@ def drain_inputs(fds):
 def countdown_and_shutdown(power_fd, countdown_seconds):
     """
     Launches graphical SDL2 KMSDRM countdown UI overlay.
+    If countdown_seconds <= 0, triggers instant safe shutdown with short rumble.
     If face buttons A, B, X, Y are pressed, exits with code 1 (cancelled).
     If timer expires, exits with code 0 (shutdown).
     """
+    if countdown_seconds <= 0:
+        log("Hold reached. Instant shutdown (countdown=0s)...")
+        if os.path.exists("/usr/local/bin/sdl_rumble"):
+            try:
+                subprocess.Popen(
+                    ["/usr/local/bin/sdl_rumble", "3", "200"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL
+                )
+            except Exception:
+                pass
+        trigger_safe_shutdown()
+        while True:
+            time.sleep(10)
+
     log(f"Hold reached. Launching graphical countdown UI ({countdown_seconds}s)...")
 
     # Freeze frontend & emulators to stop KMSDRM buffer swapping (eliminates flicker)

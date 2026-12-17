@@ -379,9 +379,13 @@ int main(int argc, char *argv[]) {
         char num_str[4];
         snprintf(num_str, sizeof(num_str), "%d", remaining_s);
 
-        Uint8 cr = 245, cg = 158, cb = 11;
-        if (remaining_s == 1) {
-            cr = 244; cg = 63; cb = 94; /* Red pulse on 1 */
+        Uint8 cr, cg, cb;
+        if (remaining_s * 3 > total_seconds * 2) {
+            cr = 74;  cg = 222; cb = 128; /* Green (top 1/3) */
+        } else if (remaining_s * 3 > total_seconds) {
+            cr = 245; cg = 158; cb = 11;  /* Yellow (middle 1/3) */
+        } else {
+            cr = 244; cg = 63;  cb = 94;  /* Red (final 1/3) */
         }
         draw_centered_text(rend, 320, 172, num_str, 10, cr, cg, cb);
 

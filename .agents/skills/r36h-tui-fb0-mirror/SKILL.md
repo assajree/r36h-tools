@@ -134,6 +134,8 @@ When bridging `/dev/fb0` onto the KMSDRM screen via SDL2, four subtle hardware a
      * **Button A / B (`enter`):** Execute the currently highlighted bottom command button.
      * **Button X / Y (`esc`):** Back (returns exit code `255` in `dialog`).
   2. Export `ESCDELAY=10` before calling `dialog` so `X`/`Y` (`esc`) triggers Back immediately without delay.
+  3. Set a concise global `--backtitle` hint in `run_dialog()` (e.g. `"<Tool Name> | A,B = OK | X,Y = BACK"`, `<= 60` chars so it never wraps/clips on the 64-column `Lat7-TerminusBold20x10` console) and keep per-dialog `--title` focused on the current screen name.
+  4. Include an explicit `"Exit"` item in the Main Menu list (`exit 0` immediately when selected) and use `dialog --defaultno --yesno` to confirm when `X`/`Y` (`esc`) is pressed on the Main Menu.
 
 ### Pitfall 6: Frontend Restart Deadlock (Never Restart playfe or EmulationStation from Menu Scripts)
 * **Root Cause (Parent-Child Deadlock):** When a tool or script is launched from the console's menu (`/roms/ports/` or `/roms/tools/`), it executes as a child process inside the frontend's systemd cgroup (`playfe.service` or `emulationstation.service`).

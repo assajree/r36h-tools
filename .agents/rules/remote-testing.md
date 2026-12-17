@@ -36,3 +36,8 @@ description: >-
    * Verify background PID, `/dev/tty1` output, and HTTP/socket connectivity (e.g. `200 OK`).
 5. **Clean Teardown:**
    * Re-run `Stop_*.sh` to verify repeatable cleanup and 0% leftover CPU/RAM before gaming.
+
+## WSL SSH / ARM64 Build Notes
+* **Password Automation without `sshpass`:** If `sshpass` and `paramiko` are unavailable on the dev host, use Python's built-in `pty` (`pty.fork()`) around `ssh`/`scp` to supply password `ark`.
+* **On-Device ARM64 Compilation:** When `aarch64-linux-gnu-gcc` is unavailable locally, upload `.c` sources to `/tmp/` on R36H, compile natively (e.g., `gcc -O2 /tmp/app.c -o /tmp/app $(sdl2-config --cflags --libs)`), and `scp` the ARM64 binary back into the repo (cleaning up `/tmp/` afterward).
+* **Installed Daemon Sync:** For Archetype 1/2 tools whose runtime files live in `/usr/local/bin/`, `/opt/`, or `/etc/systemd/system/`, updating `/roms/tools/` alone does **not** update the running daemon until those target files are synced and the service is restarted (or opened via a launcher with `sync_installed_daemon`).

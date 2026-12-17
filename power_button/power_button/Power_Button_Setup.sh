@@ -50,92 +50,8 @@ TARGET_SERVICE="/etc/systemd/system/power-button-daemon.service"
 
 mkdir -p "$APP_DIR" "$DAEMON_DIR"
 
-# Detect SSH vs Direct Console
-IS_SSH=0
-if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
-    IS_SSH=1
-fi
-
-GPTOKEYB_PID=""
-GPTOKEYB_BIN=""
-
 # ------------------------------------------------------------------------------
-# Lifecycle & Gamepad Input Helpers (Native tty1 + gptokeyb, Zero fb0_mirror)
-# ------------------------------------------------------------------------------
-cleanup() {
-    rm -f "$CHOICE_TMP" "/tmp/power_button_keys.gptk" 2>/dev/null || true
-    if [ -n "$GPTOKEYB_PID" ]; then
-        kill -9 "$GPTOKEYB_PID" 2>/dev/null || true
-    fi
-    pkill -9 -f "gptokeyb.*$SCRIPT_NAME" 2>/dev/null || true
-
-    if [ "$IS_SSH" -eq 0 ]; then
-        printf "\033c\e[?25h" > /dev/tty1 2>/dev/null || true
-    fi
-}
-trap cleanup EXIT INT TERM HUP
-
-# Setup TTY display routing & Controller Bridge
-if [ "$IS_SSH" -eq 0 ]; then
-    if [ -x "/opt/inttools/gptokeyb" ]; then
-        GPTOKEYB_BIN="/opt/inttools/gptokeyb"
-    elif [ -x "/usr/local/bin/gptokeyb" ]; then
-        GPTOKEYB_BIN="/usr/local/bin/gptokeyb"
-    elif command -v gptokeyb >/dev/null 2>&1; then
-        GPTOKEYB_BIN="$(command -v gptokeyb)"
-    fi
-
-    if [ -n "$GPTOKEYB_BIN" ]; then
-        chmod 666 /dev/uinput 2>/dev/null || true
-        export SDL_GAMECONTROLLERCONFIG_FILE="/opt/inttools/gamecontrollerdb.txt"
-        pkill -9 -f "gptokeyb.*$SCRIPT_NAME" 2>/dev/null || true
-
-        GPTK_CONF="/opt/inttools/keys.gptk"
-        if [ ! -f "$GPTK_CONF" ]; then
-            GPTK_CONF="/tmp/power_button_keys.gptk"
-            cat << 'EOF' > "$GPTK_CONF"
-up = up
-down = down
-left = left
-right = right
-a = enter
-b = esc
-x = space
-y = space
-select = tab
-start = enter
-EOF
-        fi
-
-        "$GPTOKEYB_BIN" -1 "$SCRIPT_NAME" -c "$GPTK_CONF" >/dev/null 2>&1 &
-        GPTOKEYB_PID=$!
-    fi
-
-    setfont /usr/share/consolefonts/Lat7-TerminusBold20x10.psf.gz -C /dev/tty1 2>/dev/null || \
-    setfont /usr/share/consolefonts/Lat7-Terminus16.psf.gz -C /dev/tty1 2>/dev/null || true
-    printf "\033c\e[?25l" > /dev/tty1 2>/dev/null || true
-
-    DIALOG_IN="/dev/tty1"
-    DIALOG_OUT="/dev/tty1"
-    export TERM=linux
-else
-    DIALOG_IN="/dev/stdin"
-    DIALOG_OUT="/dev/stdout"
-fi
-
-# Ensure dialog binary is available
-if ! command -v dialog >/dev/null 2>&1; then
-    echo "Error: 'dialog' package is not installed." >&2
-    exit 1
-fi
-
-# Universal Dialog Wrapper: Guarantees routing to /dev/tty1 or terminal
-run_dialog() {
-    dialog "$@" < "$DIALOG_IN" > "$DIALOG_OUT"
-}
-
-# ------------------------------------------------------------------------------
-# Configuration Helpers
+# Configuration & Daemon Helpers (Shared by Auto Mode, CLI & TUI)
 # ------------------------------------------------------------------------------
 CUR_HOLD="1.0"
 CUR_COUNTDOWN="3"
@@ -196,9 +112,60 @@ is_daemon_installed() {
     return 1
 }
 
-# ------------------------------------------------------------------------------
-# Action Handlers: Install, Wizard, Uninstall
-# ------------------------------------------------------------------------------
+sync_installed_daemon() {
+    local silent="${1:-0}"
+    local needs_sync=0
+    local service_changed=0
+
+    if [ -f "$DAEMON_DIR/power_button_daemon.py" ]; then
+        if [ ! -f "$TARGET_DAEMON" ] || ! cmp -s "$DAEMON_DIR/power_button_daemon.py" "$TARGET_DAEMON"; then
+            needs_sync=1
+        fi
+    fi
+
+    if [ -f "$DAEMON_DIR/countdown_ui" ]; then
+        if [ ! -f "$TARGET_COUNTDOWN" ] || ! cmp -s "$DAEMON_DIR/countdown_ui" "$TARGET_COUNTDOWN"; then
+            needs_sync=1
+        fi
+    fi
+
+    if [ -f "$DAEMON_DIR/power-button-daemon.service" ]; then
+        if [ ! -f "$TARGET_SERVICE" ] || ! cmp -s "$DAEMON_DIR/power-button-daemon.service" "$TARGET_SERVICE"; then
+            needs_sync=1
+            service_changed=1
+        fi
+    fi
+
+    [ "$needs_sync" -eq 0 ] && return 0
+
+    if [ "$silent" -eq 1 ]; then
+        echo "New daemon files detected. Updating Power Button Daemon..."
+    else
+        run_dialog --title " Updating Daemon " \
+            --infobox "New daemon files detected.\nUpdating Power Button Daemon..." 6 44
+    fi
+
+    if [ -f "$DAEMON_DIR/power_button_daemon.py" ]; then
+        cp -f "$DAEMON_DIR/power_button_daemon.py" "$TARGET_DAEMON"
+        chmod 755 "$TARGET_DAEMON"
+    fi
+
+    if [ -f "$DAEMON_DIR/countdown_ui" ]; then
+        cp -f "$DAEMON_DIR/countdown_ui" "$TARGET_COUNTDOWN"
+        chmod 755 "$TARGET_COUNTDOWN"
+    fi
+
+    if [ "$service_changed" -eq 1 ]; then
+        cp -f "$DAEMON_DIR/power-button-daemon.service" "$TARGET_SERVICE"
+        chmod 644 "$TARGET_SERVICE"
+        systemctl daemon-reload 2>/dev/null || true
+    fi
+
+    if systemctl is-enabled --quiet power-button-daemon.service 2>/dev/null || systemctl is-active --quiet power-button-daemon.service 2>/dev/null; then
+        systemctl restart power-button-daemon.service 2>/dev/null || true
+    fi
+}
+
 perform_install() {
     local hold="$1"
     local count="$2"
@@ -246,7 +213,7 @@ EOF
 
     # Enable and start service
     systemctl daemon-reload
-    systemctl enable power-button-daemon.service
+    systemctl enable power-button-daemon.service >/dev/null 2>&1 || true
     systemctl restart power-button-daemon.service
 
     # Sync launcher to active menu if running side-by-side
@@ -257,6 +224,198 @@ EOF
 
     return 0
 }
+
+# ------------------------------------------------------------------------------
+# Launcher Detection, CLI Status & FindManager Auto Mode
+# ------------------------------------------------------------------------------
+detect_launcher() {
+    if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
+        echo "ssh"; return 0
+    fi
+    local pid=$$ comm stat rest ppid
+    while [ "$pid" -gt 1 ] 2>/dev/null; do
+        read -r comm < "/proc/$pid/comm" 2>/dev/null || break
+        case "$comm" in
+            playfe)      echo "playfe"; return 0 ;;
+            FindManager) echo "findmanager"; return 0 ;;
+        esac
+        read -r stat < "/proc/$pid/stat" 2>/dev/null || break
+        rest="${stat##*) }"; ppid="${rest#* }"; ppid="${ppid%% *}"
+        [ -z "$ppid" ] || [ "$ppid" = "$pid" ] && break
+        pid="$ppid"
+    done
+    echo "other"
+}
+
+show_cli_status() {
+    if ! is_daemon_installed; then
+        echo "Power Button Daemon: NOT installed."
+        return 0
+    fi
+    read_current_config
+    local s_status="stopped"
+    systemctl is-active --quiet power-button-daemon.service 2>/dev/null && s_status="active"
+    echo "Power Button Daemon: installed ($s_status)"
+    echo "Hold Duration      : ${CUR_HOLD}s"
+    echo "Shutdown Countdown : ${CUR_COUNTDOWN}s"
+    echo "Short Press Action : ${CUR_SHORT}"
+    return 0
+}
+
+run_auto_mode() {
+    echo "=== Power Button Setup (Auto Mode) ==="
+    if is_daemon_installed; then
+        sync_installed_daemon 1
+        if ! systemctl is-active --quiet power-button-daemon.service 2>/dev/null; then
+            echo "Daemon is installed, but service is stopped. Starting power-button-daemon.service..."
+            systemctl enable power-button-daemon.service >/dev/null 2>&1 || true
+            systemctl start power-button-daemon.service >/dev/null 2>&1 || true
+            sleep 0.5
+        fi
+
+        read_current_config
+        if systemctl is-active --quiet power-button-daemon.service 2>/dev/null; then
+            local pid
+            pid=$(systemctl show -p MainPID --value power-button-daemon.service 2>/dev/null)
+            echo "Power Button Daemon already installed and ACTIVE (PID: ${pid:-unknown})."
+            echo "Hold Duration      : ${CUR_HOLD}s"
+            echo "Shutdown Countdown : ${CUR_COUNTDOWN}s"
+            echo "Short Press Action : ${CUR_SHORT}"
+            return 0
+        else
+            echo "Error: Power Button Daemon is installed, but failed to start." >&2
+            return 1
+        fi
+    fi
+
+    if [ ! -f "$DAEMON_DIR/power_button_daemon.py" ]; then
+        echo "Error: Missing required daemon files in $DAEMON_DIR" >&2
+        return 1
+    fi
+
+    echo "Installing Power Button Daemon (Default: Hold=1.0s, Timer=3s, Short=sleep)..."
+    perform_install "1.0" "3" "sleep" || return 1
+    sleep 0.5
+
+    if systemctl is-active --quiet power-button-daemon.service 2>/dev/null; then
+        local pid
+        pid=$(systemctl show -p MainPID --value power-button-daemon.service 2>/dev/null)
+        echo "Power Button Daemon installed and ACTIVE (PID: ${pid:-unknown})."
+        echo "Hold Duration      : 1.0s"
+        echo "Shutdown Countdown : 3s"
+        echo "Short Press Action : sleep"
+        return 0
+    else
+        echo "Error: Files installed, but power-button-daemon.service did not start." >&2
+        return 1
+    fi
+}
+
+case "${1:-}" in
+    --status)
+        show_cli_status
+        exit $?
+        ;;
+    --auto)
+        run_auto_mode
+        exit $?
+        ;;
+esac
+
+LAUNCHER=$(detect_launcher)
+if [ "$LAUNCHER" = "findmanager" ]; then
+    run_auto_mode
+    exit $?
+fi
+
+# Detect SSH vs Direct Console
+IS_SSH=0
+if [ -n "$SSH_TTY" ] || [ -n "$SSH_CLIENT" ] || [ -n "$SSH_CONNECTION" ]; then
+    IS_SSH=1
+fi
+
+GPTOKEYB_PID=""
+GPTOKEYB_BIN=""
+
+# ------------------------------------------------------------------------------
+# Lifecycle & Gamepad Input Helpers (Native tty1 + gptokeyb, Zero fb0_mirror)
+# ------------------------------------------------------------------------------
+cleanup() {
+    rm -f "$CHOICE_TMP" "/tmp/power_button_keys.gptk" 2>/dev/null || true
+    if [ -n "$GPTOKEYB_PID" ]; then
+        kill -9 "$GPTOKEYB_PID" 2>/dev/null || true
+    fi
+    pkill -9 -f "gptokeyb.*$SCRIPT_NAME" 2>/dev/null || true
+
+    if [ "$IS_SSH" -eq 0 ]; then
+        printf "\033c\e[?25h" > /dev/tty1 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT INT TERM HUP
+
+# Setup TTY display routing & Controller Bridge
+if [ "$IS_SSH" -eq 0 ]; then
+    if [ -x "/opt/inttools/gptokeyb" ]; then
+        GPTOKEYB_BIN="/opt/inttools/gptokeyb"
+    elif [ -x "/usr/local/bin/gptokeyb" ]; then
+        GPTOKEYB_BIN="/usr/local/bin/gptokeyb"
+    elif command -v gptokeyb >/dev/null 2>&1; then
+        GPTOKEYB_BIN="$(command -v gptokeyb)"
+    fi
+
+    if [ -n "$GPTOKEYB_BIN" ]; then
+        chmod 666 /dev/uinput 2>/dev/null || true
+        export SDL_GAMECONTROLLERCONFIG_FILE="/opt/inttools/gamecontrollerdb.txt"
+        pkill -9 -f "gptokeyb.*$SCRIPT_NAME" 2>/dev/null || true
+
+        GPTK_CONF="/tmp/power_button_keys.gptk"
+        cat << 'EOF' > "$GPTK_CONF"
+up = up
+down = down
+left = left
+right = right
+a = enter
+b = enter
+x = esc
+y = esc
+select = tab
+start = enter
+EOF
+
+        "$GPTOKEYB_BIN" -1 "$SCRIPT_NAME" -c "$GPTK_CONF" >/dev/null 2>&1 &
+        GPTOKEYB_PID=$!
+    fi
+
+    setfont /usr/share/consolefonts/Lat7-TerminusBold20x10.psf.gz -C /dev/tty1 2>/dev/null || \
+    setfont /usr/share/consolefonts/Lat7-Terminus16.psf.gz -C /dev/tty1 2>/dev/null || true
+    printf "\033c\e[?25l" > /dev/tty1 2>/dev/null || true
+
+    DIALOG_IN="/dev/tty1"
+    DIALOG_OUT="/dev/tty1"
+    export TERM=linux
+else
+    DIALOG_IN="/dev/stdin"
+    DIALOG_OUT="/dev/stdout"
+fi
+
+export ESCDELAY=10
+
+# Ensure dialog binary is available
+if ! command -v dialog >/dev/null 2>&1; then
+    echo "Error: 'dialog' package is not installed." >&2
+    exit 1
+fi
+
+UI_BACKTITLE="Power Button | A,B = OK | X,Y = BACK"
+
+# Universal Dialog Wrapper: Guarantees routing to /dev/tty1 or terminal
+run_dialog() {
+    dialog --backtitle "$UI_BACKTITLE" "$@" < "$DIALOG_IN" > "$DIALOG_OUT"
+}
+
+# ------------------------------------------------------------------------------
+# Action Handlers: Uninstall
+# ------------------------------------------------------------------------------
 
 perform_uninstall() {
     systemctl stop power-button-daemon.service 2>/dev/null || true
@@ -280,16 +439,14 @@ confirm_and_install() {
     local count="$2"
     local short="$3"
 
-    run_dialog --backtitle "Confirm Installation" \
-        --title " Review Settings " \
+    run_dialog --title " Review Settings " \
         --yesno "Install Power Button Daemon with these settings?\n\n  - Hold Duration : ${hold}s\n  - Shutdown Timer: ${count}s\n  - Short Press   : ${short}\n\nProceed with installation?" \
         12 54
     [ $? -ne 0 ] && return 1
 
     perform_install "$hold" "$count" "$short"
 
-    run_dialog --backtitle "Power Button Setup" \
-        --title " Done " \
+    run_dialog --title " Done " \
         --msgbox "Setup complete." \
         7 32
     exit 0
@@ -297,8 +454,7 @@ confirm_and_install() {
 
 run_custom_wizard() {
     # Step 1: Hold Duration
-    run_dialog --backtitle "Power Button Setup Wizard (Step 1/3)" \
-        --title " Hold Duration " \
+    run_dialog --title " Setup Wizard (Step 1/3): Hold Duration " \
         --menu "Select how long the power button must be held before starting shutdown countdown:" \
         14 56 3 \
         "1.0" "1.0 Second  (Quick Hold)" \
@@ -309,10 +465,10 @@ run_custom_wizard() {
     local wiz_hold=$(cat "$CHOICE_TMP")
 
     # Step 2: Countdown Duration
-    run_dialog --backtitle "Power Button Setup Wizard (Step 2/3)" \
-        --title " Shutdown Countdown " \
+    run_dialog --title " Setup Wizard (Step 2/3): Shutdown Countdown " \
         --menu "Select shutdown countdown duration (cancellable via A, B, X, Y buttons):" \
-        14 56 3 \
+        15 56 4 \
+        "0"  "0 Seconds  (Instant Shutdown)" \
         "3"  "3 Seconds  (Quick Countdown)" \
         "5"  "5 Seconds  (Standard Countdown)" \
         "10" "10 Seconds (Safe Countdown)" \
@@ -321,8 +477,7 @@ run_custom_wizard() {
     local wiz_count=$(cat "$CHOICE_TMP")
 
     # Step 3: Short Press Action
-    run_dialog --backtitle "Power Button Setup Wizard (Step 3/3)" \
-        --title " Short Press Action " \
+    run_dialog --title " Setup Wizard (Step 3/3): Short Press Action " \
         --menu "Select action when power button is pressed quickly (< Hold Time):" \
         14 56 3 \
         "sleep"      "Sleep      (System Suspend)" \
@@ -335,23 +490,34 @@ run_custom_wizard() {
     confirm_and_install "$wiz_hold" "$wiz_count" "$wiz_short"
 }
 
+confirm_exit() {
+    run_dialog --title " Exit " \
+        --defaultno \
+        --yesno "Exit Power Button Manager?" 7 38
+    [ $? -eq 0 ] && exit 0
+}
+
 show_not_installed_menu() {
     while true; do
-        run_dialog --backtitle "Power Button Manager (playOS / ArkOS)" \
-            --title " Main Setup Menu " \
+        run_dialog --title " Main Setup Menu " \
             --cancel-label "Exit" \
             --menu "Power Button Daemon is NOT installed.\nChoose an action below:" \
-            13 54 1 \
+            14 54 2 \
             "1" "Install Power Button Daemon" \
+            "2" "Exit" \
             2> "$CHOICE_TMP"
 
         local ret=$?
-        [ $ret -ne 0 ] && exit 0
+        if [ $ret -ne 0 ]; then
+            confirm_exit
+            continue
+        fi
 
         local choice=$(cat "$CHOICE_TMP")
-        if [ "$choice" = "1" ]; then
-            run_dialog --backtitle "Installation Mode" \
-                --title " Choose Install Mode " \
+        if [ "$choice" = "2" ]; then
+            exit 0
+        elif [ "$choice" = "1" ]; then
+            run_dialog --title " Choose Install Mode " \
                 --menu "Select your preferred installation method:" \
                 13 54 2 \
                 "1" "Default (Hold 1s, Timer 3s, Sleep)" \
@@ -370,30 +536,33 @@ show_not_installed_menu() {
 }
 
 show_installed_menu() {
+    sync_installed_daemon
     while true; do
         read_current_config
         local s_status="Active"
         systemctl is-active --quiet power-button-daemon.service 2>/dev/null || s_status="Stopped"
 
-        run_dialog --backtitle "Power Button Manager (playOS / ArkOS)" \
-            --title " Main Management Menu " \
+        run_dialog --title " Main Management Menu " \
             --cancel-label "Exit" \
             --menu "Service: [ $s_status ]\nCurrent: Hold=${CUR_HOLD}s | Timer=${CUR_COUNTDOWN}s | Short=${CUR_SHORT}\n\nSelect an option to configure:" \
-            15 58 4 \
+            16 58 5 \
             "1" "Configure Hold Time" \
             "2" "Configure Countdown Duration" \
             "3" "Configure Short Press Action" \
             "4" "Uninstall Power Button" \
+            "5" "Exit" \
             2> "$CHOICE_TMP"
 
         local ret=$?
-        [ $ret -ne 0 ] && exit 0
+        if [ $ret -ne 0 ]; then
+            confirm_exit
+            continue
+        fi
 
         local choice=$(cat "$CHOICE_TMP")
         case "$choice" in
             1)
-                run_dialog --backtitle "Configure Hold Duration" \
-                    --title " Hold Duration " \
+                run_dialog --title " Hold Duration " \
                     --default-item "$CUR_HOLD" \
                     --menu "Select how long power button must be held to trigger shutdown:" \
                     14 56 3 \
@@ -409,11 +578,11 @@ show_installed_menu() {
                 fi
                 ;;
             2)
-                run_dialog --backtitle "Configure Countdown Duration" \
-                    --title " Shutdown Countdown " \
+                run_dialog --title " Shutdown Countdown " \
                     --default-item "$CUR_COUNTDOWN" \
                     --menu "Select countdown duration before graceful shutdown:" \
-                    14 56 3 \
+                    15 56 4 \
+                    "0"  "0 Seconds  (Instant Shutdown)" \
                     "3"  "3 Seconds  (Quick Countdown)" \
                     "5"  "5 Seconds  (Standard Countdown)" \
                     "10" "10 Seconds (Safe Countdown)" \
@@ -426,8 +595,7 @@ show_installed_menu() {
                 fi
                 ;;
             3)
-                run_dialog --backtitle "Configure Short Press Action" \
-                    --title " Short Press Action " \
+                run_dialog --title " Short Press Action " \
                     --default-item "$CUR_SHORT" \
                     --menu "Select action when power button is pressed briefly:" \
                     14 56 3 \
@@ -443,8 +611,7 @@ show_installed_menu() {
                 fi
                 ;;
             4)
-                run_dialog --backtitle "Uninstall Confirmation" \
-                    --title " Uninstall Daemon " \
+                run_dialog --title " Uninstall Daemon " \
                     --yesno "Are you sure you want to stop and completely uninstall the Power Button Daemon from your system?" \
                     8 54
                 if [ $? -eq 0 ]; then
@@ -454,6 +621,9 @@ show_installed_menu() {
                         9 48
                     exit 0
                 fi
+                ;;
+            5)
+                exit 0
                 ;;
         esac
     done
