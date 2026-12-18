@@ -23,6 +23,7 @@
 | [`nfsu2_reset_controls/`](file:///d:/me/nfsu2-r36s/tools/nfsu2_reset_controls/) | Archetype 3 (One-Shot) | `NFSU2_Reset_Controls.sh` | All-in-One TUI ซ่อมแซมและรีเซ็ตค่าปุ่มเกม NFSU2 กลับค่าเริ่มต้นโรงงาน พร้อมระบบสำรองและกู้คืนเซฟ |
 | [`screen_off/`](screen_off/) | Archetype 2 & 3 | `Screen_Off.sh`<br>`Screen_Off_Setup.sh` | สั่งดับไฟหน้าจอ (Backlight) ทันทีแบบเงียบสนิท + เมนูจัดการตั้งค่า All-in-One TUI (Screen_Off_Setup.sh) บน playfe / Tools menu |
 | [`power_button/`](power_button/) | Archetype 2 (Daemon) | `Power_Button_Setup.sh` | All-in-One TUI Manager ดักฟังปุ่ม Power (ตั้งเวลา Hold 1-3s, Countdown 3-10s, Short Press Action, รับยกเลิกเฉพาะ A/B/X/Y) |
+| [`wifi_fix/`](wifi_fix/) | Archetype 3 (One-Shot) | `WiFi_Fix.sh` | One-Shot ตั้งค่า Wi-Fi Stability หลังลง playOS (`8821cu`/`8188eu` no-powersave, `wifi_monitor.sh` ไม่ auto-kill) + Diagnostics (`--auto`/`--status`/`--restore`) |
 | [`setup_ui/`](setup_ui/) | Engine / Shared | `Demo_Setup.sh`<br>`Demo_Dialog_TUI.sh` | ไลบรารีกลาง C/SDL2 KMSDRM UI Setup Wizard และ `fb0_mirror` สำหรับแสดง TUI จริง |
 | [`rtl/`](rtl/) | Assets / Firmware | — | คลังไฟล์ Microcode เฟิร์มแวร์ Realtek RTL8xxx จาก dArkOS |
 | [`XNL RTL8188FTV/`](XNL%20RTL8188FTV/) | Reference | — | ซอร์สโค้ดและไฟล์อ้างอิงไดรเวอร์ RTL8188FU จากผู้ผลิต |

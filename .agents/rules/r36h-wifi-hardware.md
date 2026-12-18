@@ -90,3 +90,13 @@ flowchart TD
 1. **USB Microcontroller Stall:** If initialization fails or an improper driver is bound, the dongle's internal state machine enters a hardware stall.
 2. **Soft Reboot Ineffective:** A software reload (`rmmod`/`modprobe`) or soft reboot (`reboot`) does **not** cut physical power to the OTG port. The chip remains in the locked state.
 3. **Cold Boot Requirement:** A full power cycle (`shutdown now`) cuts power to the OTG port, completely draining chip capacitors and resetting the dongle to a clean state.
+
+---
+
+## 5. RTL8821CU (`0bda:c811`) & Post-Install Stability Tweaks
+
+When using newer dual-band USB dongles (**RTL8811CU / RTL8821CU**, USB ID `0bda:c811`, driver `8821cu`) on playOS 4.0:
+1. **Disable Driver & USB Power Saving:** Configure `/etc/modprobe.d/8821cu.conf` with `rtw_power_mgnt=0 rtw_ips_mode=0 rtw_enusbss=0 rtw_btcoex_enable=0`, `/etc/modprobe.d/99-wifi-no-powersave.conf` with `usbcore autosuspend=-1`, and NetworkManager `wifi.powersave = 2` + `wifi.scan-rand-mac-address=no`.
+2. **Prevent `wifi_monitor.sh` Auto-Kill:** playOS builds with `/usr/local/bin/wifi_monitor.sh` (`wifi_monitor.service`) default to `MONITOR_TIMEOUT=600` and invoke `Monitor_Disable_Wifi()` (which blocks Wi-Fi, blacklists modules, ejects USB `1-1`, and stops `ssh`/`filebrowser`). Patch `MONITOR_TIMEOUT=999999` and disable the `Monitor_Disable_Wifi` call.
+3. **Diagnosing Periodic `OnDeAuth(wlan0) reason=7`:** Not caused by `screen_off` (which only dims backlight and switches CPU governor). If `OnDeAuth reason=7` repeats every ~53–70s even with powersave disabled and BSSID locked, inspect `nmcli dev wifi list --rescan yes` for congested channels (e.g., Ch 11 / Ch 36 overlap) or AP/Extender incompatibility.
+4. **One-Shot Setup & Reference:** Use `wifi_fix/WiFi_Fix.sh` (`--auto` / `--status` / `--restore`) and see `WIFI_STABILITY_KNOWLEDGE.md` for field troubleshooting checklists.
