@@ -100,7 +100,7 @@ if ! command -v dialog >/dev/null 2>&1; then
 fi
 
 # ------------------------------------------------------------------------------
-# 2. Sub-Menu Example (X/Y or <Back> returns directly without exit confirm)
+# 2. Sub-Menu Example (3 buttons: <Select>, <Back>, <Exit>)
 # ------------------------------------------------------------------------------
 show_submenu() {
     local sub_default="1"
@@ -109,8 +109,9 @@ show_submenu() {
             --backtitle "R36H TUI Standard Template" \
             --title "Sub-Menu" \
             --default-item "$sub_default" \
-            --ok-label "Apply" \
-            --cancel-label "Back" \
+            --ok-label "Select" \
+            --extra-button --extra-label "Back" \
+            --cancel-label "Exit" \
             --menu "\nUp/Down: Option | Left/Right: Button\nA/B: Execute    | X/Y: Back to Main" \
             14 58 3 \
             "1" "Option A (Sample Action)" \
@@ -120,7 +121,8 @@ show_submenu() {
         local sub_choice
         sub_choice=$(cat "$CHOICE_TMP" 2>/dev/null | tr -d ' "\r\n')
 
-        # RET=1 (<Back> + A/B) or RET=255 (X/Y Back) -> return to Main Menu
+        # RET=1 (<Exit> + A/B) -> exit immediately; RET=3 (<Back>) or RET=255 (X/Y) -> return
+        [ $ret -eq 1 ] && exit 0
         if [ $ret -ne 0 ]; then
             return 0
         fi

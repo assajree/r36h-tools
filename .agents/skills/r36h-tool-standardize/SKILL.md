@@ -47,10 +47,11 @@ Users may invoke this workflow with phrases such as:
    - Set `export ESCDELAY=10` before calling `dialog` so `X`/`Y` (`esc`) responds immediately.
    - Set a concise global `--backtitle` hint in `run_dialog()` (e.g., `"<Tool Name> | A,B = OK | X,Y = BACK"`, strictly `<= 60` chars so it never wraps/clips on the 64-column `Lat7-TerminusBold20x10` console) and keep per-dialog `--title` focused on the current screen name.
 
-4. **Main Menu Exit Option & Confirm-Before-Exit**
-   - Include an explicit `"Exit"` item in the Main Menu list (exits immediately with `exit 0` when selected).
+4. **Main Menu & Sub-menu Exit Lifecycle (2-Button Main / 3-Button Sub-menu)**
+   - **Main Menu:** Use `--ok-label "Select" --cancel-label "Exit"` without a duplicate `"Exit"` row in the menu list.
    - Add `confirm_exit()` using `dialog --defaultno --yesno "Exit <Tool Name>?" 7 38`.
-   - When the user presses `X` / `Y` / `<Exit>` button (`ret -ne 0`) on a Main Menu, call `confirm_exit` instead of exiting immediately.
+   - When the user selects `<Exit>` (`RET=1`), exit immediately (`exit 0`); when the user presses `X` / `Y` (`RET=255`) on a Main Menu, call `confirm_exit`.
+   - **Sub-menus:** Use 3 bottom buttons: `--ok-label "Select" --extra-button --extra-label "Back" --cancel-label "Exit"`. Pressing `<Back>` (`RET=3`) or `X`/`Y` (`RET=255`) returns to the parent menu; pressing `<Exit>` (`RET=1`) exits immediately (`exit 0`).
 
 5. **Sync Internal Launcher Copy & README Changelog**
    - If the tool keeps an internal copy of the launcher inside `<tool>/<tool>/<Launcher>.sh`, copy the updated launcher so both files remain identical (`diff -q`).

@@ -135,7 +135,7 @@ When bridging `/dev/fb0` onto the KMSDRM screen via SDL2, four subtle hardware a
      * **Button X / Y (`esc`):** Back (returns exit code `255` in `dialog`).
   2. Export `ESCDELAY=10` before calling `dialog` so `X`/`Y` (`esc`) triggers Back immediately without delay.
   3. Set a concise global `--backtitle` hint in `run_dialog()` (e.g. `"<Tool Name> | A,B = OK | X,Y = BACK"`, `<= 60` chars so it never wraps/clips on the 64-column `Lat7-TerminusBold20x10` console) and keep per-dialog `--title` focused on the current screen name.
-  4. Include an explicit `"Exit"` item in the Main Menu list (`exit 0` immediately when selected) and use `dialog --defaultno --yesno` to confirm when `X`/`Y` (`esc`) is pressed on the Main Menu.
+  4. Do **not** add a duplicate `"Exit"` item inside the Main Menu list; use `--ok-label "Select" --cancel-label "Exit"` (`RET=1` exits immediately, `RET=255` / `X`/`Y` prompts `dialog --defaultno --yesno`). For Sub-menus, use 3 bottom buttons: `--ok-label "Select" --extra-button --extra-label "Back" --cancel-label "Exit"` (`RET=3` / `RET=255` returns to parent menu; `RET=1` exits immediately).
 
 ### Pitfall 6: Frontend Restart Deadlock (Never Restart playfe or EmulationStation from Menu Scripts)
 * **Root Cause (Parent-Child Deadlock):** When a tool or script is launched from the console's menu (`/roms/ports/` or `/roms/tools/`), it executes as a child process inside the frontend's systemd cgroup (`playfe.service` or `emulationstation.service`).
@@ -219,7 +219,7 @@ When designing interactive setup wizards and managers:
 3. **Back & Exit Confirmation Standard (`X`/`Y` vs `<Exit>`):**
    * **Main Menu (`X`/`Y` Back -> `RET=255`):** Must show a confirmation dialog (`dialog --defaultno --yesno "\nAre you sure you want to exit?" 7 44`) with `<No>` focused by default (`--defaultno`) to prevent accidental exits. Exit only if `<Yes>` (`0`) is chosen.
    * **Main Menu (`<Exit>` button + `A`/`B` -> `RET=1`):** Exit immediately (`exit 0`) without extra confirmation.
-   * **Sub-menus / Sub-dialogs (`X`/`Y` Back -> `RET=255` or `<Back>` + `A`/`B` -> `RET=1`):** Always return immediately to the parent menu without exit confirmation.
+   * **Sub-menus / Sub-dialogs (3-button standard):** Use `--ok-label "Select" --extra-button --extra-label "Back" --cancel-label "Exit"`. Pressing `<Back>` (`RET=3`) or `X`/`Y` (`RET=255`) returns immediately to the parent menu without exit confirmation; pressing `<Exit>` (`RET=1`) exits immediately (`exit 0`).
 4. **Processing Feedback Standard (`dialog --infobox` vs `dialog --gauge`):**
    * Before any slow blocking operation (`systemctl`, `sync`, network calls, installs), always show processing feedback so the screen never appears frozen:
      * **Single-step operations:** Use non-blocking `dialog --infobox "\n  Processing...\n  Please wait." 6 44 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null` (stays visible until the next `dialog` call).
@@ -344,7 +344,11 @@ while true; do
         [ $? -eq 0 ] && exit 0
         continue
     fi
-    # Handle CHOICE: show --infobox before slow blocking actions
+    # Example Sub-menu (3 buttons: <Select>, <Back>, <Exit>):
+    # dialog --backtitle "My Tool" --title "Sub-Menu" \
+    #     --ok-label "Select" --extra-button --extra-label "Back" --cancel-label "Exit" \
+    #     --menu "..." 14 58 3 ... 2> "$CHOICE_TMP" < "$DIALOG_IN" > "$DIALOG_OUT"
+    # SUB_RET=$?; [ $SUB_RET -eq 1 ] && exit 0; [ $SUB_RET -ne 0 ] && return 0
     # dialog --backtitle "My Tool" --title "Processing..." --infobox "\n  Working... Please wait." 6 44 < "$DIALOG_IN" > "$DIALOG_OUT" 2>/dev/null
 done
 ```

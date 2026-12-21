@@ -455,36 +455,51 @@ confirm_and_install() {
 run_custom_wizard() {
     # Step 1: Hold Duration
     run_dialog --title " Setup Wizard (Step 1/3): Hold Duration " \
+        --ok-label "Select" \
+        --extra-button --extra-label "Back" \
+        --cancel-label "Exit" \
         --menu "Select how long the power button must be held before starting shutdown countdown:" \
-        14 56 3 \
+        14 58 3 \
         "1.0" "1.0 Second  (Quick Hold)" \
         "2.0" "2.0 Seconds (Standard Hold)" \
         "3.0" "3.0 Seconds (Long Hold - Prevent Accidental)" \
         2> "$CHOICE_TMP"
-    [ $? -ne 0 ] && return 1
+    local ret=$?
+    [ $ret -eq 1 ] && exit 0
+    [ $ret -ne 0 ] && return 1
     local wiz_hold=$(cat "$CHOICE_TMP")
 
     # Step 2: Countdown Duration
     run_dialog --title " Setup Wizard (Step 2/3): Shutdown Countdown " \
+        --ok-label "Select" \
+        --extra-button --extra-label "Back" \
+        --cancel-label "Exit" \
         --menu "Select shutdown countdown duration (cancellable via A, B, X, Y buttons):" \
-        15 56 4 \
+        15 58 4 \
         "0"  "0 Seconds  (Instant Shutdown)" \
         "3"  "3 Seconds  (Quick Countdown)" \
         "5"  "5 Seconds  (Standard Countdown)" \
         "10" "10 Seconds (Safe Countdown)" \
         2> "$CHOICE_TMP"
-    [ $? -ne 0 ] && return 1
+    ret=$?
+    [ $ret -eq 1 ] && exit 0
+    [ $ret -ne 0 ] && return 1
     local wiz_count=$(cat "$CHOICE_TMP")
 
     # Step 3: Short Press Action
     run_dialog --title " Setup Wizard (Step 3/3): Short Press Action " \
+        --ok-label "Select" \
+        --extra-button --extra-label "Back" \
+        --cancel-label "Exit" \
         --menu "Select action when power button is pressed quickly (< Hold Time):" \
-        14 56 3 \
+        14 58 3 \
         "sleep"      "Sleep      (System Suspend)" \
         "screen_off" "Screen Off (Turn Off LCD Backlight)" \
         "none"       "None       (Ignore Short Press)" \
         2> "$CHOICE_TMP"
-    [ $? -ne 0 ] && return 1
+    ret=$?
+    [ $ret -eq 1 ] && exit 0
+    [ $ret -ne 0 ] && return 1
     local wiz_short=$(cat "$CHOICE_TMP")
 
     confirm_and_install "$wiz_hold" "$wiz_count" "$wiz_short"
@@ -500,30 +515,38 @@ confirm_exit() {
 show_not_installed_menu() {
     while true; do
         run_dialog --title " Main Setup Menu " \
+            --ok-label "Select" \
             --cancel-label "Exit" \
             --menu "Power Button Daemon is NOT installed.\nChoose an action below:" \
-            14 54 2 \
+            13 54 1 \
             "1" "Install Power Button Daemon" \
-            "2" "Exit" \
             2> "$CHOICE_TMP"
 
         local ret=$?
-        if [ $ret -ne 0 ]; then
+        if [ $ret -eq 1 ]; then
+            exit 0
+        elif [ $ret -eq 255 ]; then
             confirm_exit
+            continue
+        elif [ $ret -ne 0 ]; then
             continue
         fi
 
         local choice=$(cat "$CHOICE_TMP")
-        if [ "$choice" = "2" ]; then
-            exit 0
-        elif [ "$choice" = "1" ]; then
+        if [ "$choice" = "1" ]; then
             run_dialog --title " Choose Install Mode " \
+                --ok-label "Select" \
+                --extra-button --extra-label "Back" \
+                --cancel-label "Exit" \
                 --menu "Select your preferred installation method:" \
-                13 54 2 \
+                13 58 2 \
                 "1" "Default (Hold 1s, Timer 3s, Sleep)" \
                 "2" "Custom Setup (Step-by-Step)" \
                 2> "$CHOICE_TMP"
-            if [ $? -eq 0 ]; then
+            local mode_ret=$?
+            if [ $mode_ret -eq 1 ]; then
+                exit 0
+            elif [ $mode_ret -eq 0 ]; then
                 local mode_choice=$(cat "$CHOICE_TMP")
                 if [ "$mode_choice" = "1" ]; then
                     confirm_and_install "1.0" "3" "sleep"
@@ -543,19 +566,23 @@ show_installed_menu() {
         systemctl is-active --quiet power-button-daemon.service 2>/dev/null || s_status="Stopped"
 
         run_dialog --title " Main Management Menu " \
+            --ok-label "Select" \
             --cancel-label "Exit" \
             --menu "Service: [ $s_status ]\nCurrent: Hold=${CUR_HOLD}s | Timer=${CUR_COUNTDOWN}s | Short=${CUR_SHORT}\n\nSelect an option to configure:" \
-            16 58 5 \
+            15 58 4 \
             "1" "Configure Hold Time" \
             "2" "Configure Countdown Duration" \
             "3" "Configure Short Press Action" \
             "4" "Uninstall Power Button" \
-            "5" "Exit" \
             2> "$CHOICE_TMP"
 
         local ret=$?
-        if [ $ret -ne 0 ]; then
+        if [ $ret -eq 1 ]; then
+            exit 0
+        elif [ $ret -eq 255 ]; then
             confirm_exit
+            continue
+        elif [ $ret -ne 0 ]; then
             continue
         fi
 
@@ -564,13 +591,18 @@ show_installed_menu() {
             1)
                 run_dialog --title " Hold Duration " \
                     --default-item "$CUR_HOLD" \
+                    --ok-label "Select" \
+                    --extra-button --extra-label "Back" \
+                    --cancel-label "Exit" \
                     --menu "Select how long power button must be held to trigger shutdown:" \
-                    14 56 3 \
+                    14 58 3 \
                     "1.0" "1.0 Second  (Quick Hold)" \
                     "2.0" "2.0 Seconds (Standard Hold)" \
                     "3.0" "3.0 Seconds (Long Hold - Prevent Accidental)" \
                     2> "$CHOICE_TMP"
-                if [ $? -eq 0 ]; then
+                local sub_ret=$?
+                [ $sub_ret -eq 1 ] && exit 0
+                if [ $sub_ret -eq 0 ]; then
                     local new_hold=$(cat "$CHOICE_TMP")
                     save_config "$new_hold" "$CUR_COUNTDOWN" "$CUR_SHORT"
                     run_dialog --title " Setting Saved " \
@@ -580,14 +612,19 @@ show_installed_menu() {
             2)
                 run_dialog --title " Shutdown Countdown " \
                     --default-item "$CUR_COUNTDOWN" \
+                    --ok-label "Select" \
+                    --extra-button --extra-label "Back" \
+                    --cancel-label "Exit" \
                     --menu "Select countdown duration before graceful shutdown:" \
-                    15 56 4 \
+                    15 58 4 \
                     "0"  "0 Seconds  (Instant Shutdown)" \
                     "3"  "3 Seconds  (Quick Countdown)" \
                     "5"  "5 Seconds  (Standard Countdown)" \
                     "10" "10 Seconds (Safe Countdown)" \
                     2> "$CHOICE_TMP"
-                if [ $? -eq 0 ]; then
+                local sub_ret=$?
+                [ $sub_ret -eq 1 ] && exit 0
+                if [ $sub_ret -eq 0 ]; then
                     local new_count=$(cat "$CHOICE_TMP")
                     save_config "$CUR_HOLD" "$new_count" "$CUR_SHORT"
                     run_dialog --title " Setting Saved " \
@@ -597,13 +634,18 @@ show_installed_menu() {
             3)
                 run_dialog --title " Short Press Action " \
                     --default-item "$CUR_SHORT" \
+                    --ok-label "Select" \
+                    --extra-button --extra-label "Back" \
+                    --cancel-label "Exit" \
                     --menu "Select action when power button is pressed briefly:" \
-                    14 56 3 \
+                    14 58 3 \
                     "sleep"      "Sleep      (System Suspend)" \
                     "screen_off" "Screen Off (Turn Off LCD Backlight)" \
                     "none"       "None       (Ignore Short Press)" \
                     2> "$CHOICE_TMP"
-                if [ $? -eq 0 ]; then
+                local sub_ret=$?
+                [ $sub_ret -eq 1 ] && exit 0
+                if [ $sub_ret -eq 0 ]; then
                     local new_short=$(cat "$CHOICE_TMP")
                     save_config "$CUR_HOLD" "$CUR_COUNTDOWN" "$new_short"
                     run_dialog --title " Setting Saved " \
@@ -621,9 +663,6 @@ show_installed_menu() {
                         9 48
                     exit 0
                 fi
-                ;;
-            5)
-                exit 0
                 ;;
         esac
     done
