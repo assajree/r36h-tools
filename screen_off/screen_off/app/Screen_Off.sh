@@ -94,7 +94,7 @@ pick_target_governor() {
     local avail_file="$(dirname "$gov_path")/scaling_available_governors"
     local avail=""
     [ -r "$avail_file" ] && avail=$(cat "$avail_file" 2>/dev/null)
-    for g in powersave conservative; do
+    for g in conservative schedutil powersave; do
         if [[ " $avail " == *" $g "* ]]; then
             echo "$g"
             return 0

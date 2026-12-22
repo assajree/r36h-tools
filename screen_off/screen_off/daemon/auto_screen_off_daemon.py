@@ -22,7 +22,7 @@ import signal
 
 DEFAULT_TIMEOUT = 60  # 1 minute
 GOVERNOR_STATE_FILE = "/run/screen_off_governor.state"
-PREFERRED_GOVERNORS = ("powersave", "conservative")
+PREFERRED_GOVERNORS = ("conservative", "schedutil", "powersave")
 
 
 def log(msg):
